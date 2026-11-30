@@ -173,13 +173,15 @@ COALESCE(ext.extend_end_date, '') AS extend_end_date,
                     LEFT JOIN (
                         SELECT r1.vehicle_id,
                                r1.customer_name,
+                               JSON_UNQUOTE(JSON_EXTRACT(r1.customer_details, '$.customer_mobile')) AS customer_mobile,
                                r1.agreement_no,
+                               r1.service_start_date_time,
                                r1.service_end_date_time
                         FROM tbl_vehicle_rentout_contracts r1
                         INNER JOIN (
                             SELECT vehicle_id, MAX(ids) AS max_id
                             FROM tbl_vehicle_rentout_contracts
-                            WHERE agreement_status = 'Rentout'
+                            WHERE agreement_status IN ('Rentout', 'Extended')
                             GROUP BY vehicle_id
                         ) r2 ON r1.ids = r2.max_id
                     ) rc ON rc.vehicle_id = v.ids
