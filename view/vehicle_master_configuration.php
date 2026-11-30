@@ -264,9 +264,13 @@ include ROOT_PATH . '/view/envinclude.php';
         #pricingTable tbody tr.selected:hover,
         #pricingTable tbody tr.selected:hover > td,
         #pricingTable tbody tr.selected:hover > th {
-            background-color: #2b54b8 !important;
+            --bs-table-bg-state: var(--brand-primary) !important;
+            --bs-table-bg-type: var(--brand-primary) !important;
+            --bs-table-accent-bg: var(--brand-primary) !important;
+            --bs-table-bg: var(--brand-primary) !important;
+            background-color: var(--brand-primary) !important;
             color: #ffffff !important;
-            box-shadow: none !important;
+            box-shadow: inset 0 0 0 9999px var(--brand-primary) !important;
             outline: none !important;
         }
 
@@ -281,7 +285,7 @@ include ROOT_PATH . '/view/envinclude.php';
         #pricingTable tbody tr:not(.selected):hover,
         #pricingTable tbody tr:not(.selected):hover > td,
         #pricingTable tbody tr:not(.selected):hover > th {
-            background-color: rgba(43, 84, 184, 0.15) !important;
+            background-color: rgba(var(--brand-primary-rgb), 0.12) !important;
             color: inherit !important;
         }
 
@@ -310,7 +314,7 @@ include ROOT_PATH . '/view/envinclude.php';
             }
         }
        .custom-modal-header {
-    background: linear-gradient(135deg, #1b3d94, #153075);
+    background: var(--brand-nav-gradient, linear-gradient(135deg, var(--brand-primary), var(--brand-accent, var(--brand-primary))));
     color: white !important; 
     border-bottom: none;
 }
@@ -334,15 +338,15 @@ include ROOT_PATH . '/view/envinclude.php';
 #vehicleModelTable tbody tr.selected, #vehicleModelTable tbody tr.selected > *,
 #vehicleModelPricingTable tbody tr.selected, #vehicleModelPricingTable tbody tr.selected > *,
 #pricingTable tbody tr.selected, #pricingTable tbody tr.selected > * {
-    --bs-table-bg-state: #2b54b8 !important;
-    --bs-table-bg-type: #2b54b8 !important;
-    --bs-table-accent-bg: #2b54b8 !important;
-    --bs-table-bg: #2b54b8 !important;
+    --bs-table-bg-state: var(--brand-primary) !important;
+    --bs-table-bg-type: var(--brand-primary) !important;
+    --bs-table-accent-bg: var(--brand-primary) !important;
+    --bs-table-bg: var(--brand-primary) !important;
     --bs-table-color-state: #ffffff !important;
     --bs-table-color: #ffffff !important;
-    background-color: #2b54b8 !important;
+    background-color: var(--brand-primary) !important;
     color: #ffffff !important;
-    box-shadow: inset 0 0 0 9999px #2b54b8 !important;
+    box-shadow: inset 0 0 0 9999px var(--brand-primary) !important;
     outline: none !important;
 }
 
@@ -351,13 +355,13 @@ include ROOT_PATH . '/view/envinclude.php';
 #vehicleModelTable tbody tr:not(.selected):hover, #vehicleModelTable tbody tr:not(.selected):hover > *,
 #vehicleModelPricingTable tbody tr:not(.selected):hover, #vehicleModelPricingTable tbody tr:not(.selected):hover > *,
 #pricingTable tbody tr:not(.selected):hover, #pricingTable tbody tr:not(.selected):hover > * {
-    --bs-table-bg-state: rgba(43, 84, 184, 0.15) !important;
-    --bs-table-bg-type: rgba(43, 84, 184, 0.15) !important;
-    --bs-table-accent-bg: rgba(43, 84, 184, 0.15) !important;
-    --bs-table-bg: rgba(43, 84, 184, 0.15) !important;
-    background-color: rgba(43, 84, 184, 0.15) !important;
+    --bs-table-bg-state: rgba(var(--brand-primary-rgb), 0.12) !important;
+    --bs-table-bg-type: rgba(var(--brand-primary-rgb), 0.12) !important;
+    --bs-table-accent-bg: rgba(var(--brand-primary-rgb), 0.12) !important;
+    --bs-table-bg: rgba(var(--brand-primary-rgb), 0.12) !important;
+    background-color: rgba(var(--brand-primary-rgb), 0.12) !important;
     color: inherit !important;
-    box-shadow: inset 0 0 0 9999px rgba(43, 84, 184, 0.15) !important;
+    box-shadow: inset 0 0 0 9999px rgba(var(--brand-primary-rgb), 0.12) !important;
 }
 
 </style>

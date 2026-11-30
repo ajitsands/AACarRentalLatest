@@ -877,6 +877,71 @@ $appThemeSecondaryRgb = "$sR, $sG, $sB";
 		.content-wrapper .card > .card-header > small.text-muted {
 			display: none !important;
 		}
+
+		/* Global Template-Matched Table & List Row Selection (Readable Contrast) */
+		table.dataTable tbody tr.selected,
+		table.dataTable tbody tr.selected > td,
+		table.dataTable tbody tr.selected > th,
+		table.dataTable tbody tr.selected:hover,
+		table.dataTable tbody tr.selected:hover > *,
+		table.dataTable.table-striped > tbody > tr:nth-of-type(odd).selected,
+		table.dataTable.table-striped > tbody > tr:nth-of-type(odd).selected > *,
+		table tbody tr.selected,
+		table tbody tr.selected > td,
+		table tbody tr.selected > th,
+		table tbody tr.table-active,
+		table tbody tr.table-active > td,
+		table tbody tr.table-active > th {
+			--bs-table-bg-state: var(--brand-primary) !important;
+			--bs-table-bg-type: var(--brand-primary) !important;
+			--bs-table-accent-bg: var(--brand-primary) !important;
+			--bs-table-bg: var(--brand-primary) !important;
+			--bs-table-color-state: #ffffff !important;
+			--bs-table-color: #ffffff !important;
+			background-color: var(--brand-primary) !important;
+			color: #ffffff !important;
+			box-shadow: inset 0 0 0 9999px var(--brand-primary) !important;
+			outline: none !important;
+		}
+
+		table tbody tr.selected td *:not(.badge):not(.btn):not(.form-check-input):not(i),
+		table tbody tr.table-active td *:not(.badge):not(.btn):not(.form-check-input):not(i) {
+			color: #ffffff !important;
+		}
+
+		table tbody tr.selected td .text-muted,
+		table tbody tr.selected td small,
+		table tbody tr.table-active td .text-muted,
+		table tbody tr.table-active td small {
+			color: rgba(255, 255, 255, 0.88) !important;
+		}
+
+		table.dataTable tbody tr:not(.selected):not(.table-active):hover,
+		table.dataTable tbody tr:not(.selected):not(.table-active):hover > * {
+			--bs-table-bg-state: rgba(var(--brand-primary-rgb), 0.10) !important;
+			--bs-table-accent-bg: rgba(var(--brand-primary-rgb), 0.10) !important;
+			background-color: rgba(var(--brand-primary-rgb), 0.10) !important;
+			box-shadow: inset 0 0 0 9999px rgba(var(--brand-primary-rgb), 0.10) !important;
+		}
+
+		.list-group-item.active,
+		.list-group-item.active-click {
+			background-color: var(--brand-primary) !important;
+			border-color: var(--brand-primary) !important;
+			color: #ffffff !important;
+		}
+
+		.list-group-item.active *:not(.badge):not(.btn),
+		.list-group-item.active-click *:not(.badge):not(.btn) {
+			color: #ffffff !important;
+		}
+
+		.list-group-item.active .text-muted,
+		.list-group-item.active small,
+		.list-group-item.active-click .text-muted,
+		.list-group-item.active-click small {
+			color: rgba(255, 255, 255, 0.88) !important;
+		}
 	</style>
 
 	<script>

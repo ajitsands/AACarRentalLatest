@@ -65,16 +65,21 @@ $insightPrintSettings = getPrintSettings(null, $insightCompanyId);
             margin-right: 0;
         }
         .list-group-item.active-click {
-          background-color: #1b3d94; /* Bootstrap primary */
-          color: white;
+          background-color: var(--brand-primary) !important;
+          border-color: var(--brand-primary) !important;
+          color: #ffffff !important;
+        }
+        .list-group-item.active-click *:not(.badge):not(.btn) {
+          color: #ffffff !important;
         }
         .table-active {
-            background-color: #1b3d94 !important; /* Red background */
-            color: white !important;              /* White text */
+            background-color: var(--brand-primary) !important;
+            color: #ffffff !important;
         }
         
-        .table-active td {
-            color: white !important;              /* Make all cell text white */
+        .table-active td,
+        .table-active td *:not(.badge):not(.btn) {
+            color: #ffffff !important;
         }
         .highlight {
           background-color: yellow;
@@ -148,9 +153,9 @@ $insightPrintSettings = getPrintSettings(null, $insightCompanyId);
 }
 
 .vehicle-card.selected {
-    border: 2px solid #1b3d94;       /* red border for selection */
-    background-color: #eef3fc;       /* light highlight */
-    box-shadow: 0 0 10px rgba(27, 61, 148, 0.4); /* optional glow */
+    border: 2px solid var(--brand-primary) !important;
+    background-color: var(--brand-tint) !important;
+    box-shadow: 0 0 10px rgba(var(--brand-primary-rgb), 0.35) !important;
     transition: all 0.2s ease-in-out;
 }
 
@@ -164,7 +169,7 @@ $insightPrintSettings = getPrintSettings(null, $insightCompanyId);
 }
 
 .custom-modal-header {
-    background: linear-gradient(135deg, #1b3d94, #153075);
+    background: var(--brand-nav-gradient, linear-gradient(135deg, var(--brand-primary), var(--brand-accent, var(--brand-primary))));
     color: white !important; 
     border-bottom: none;
 }
@@ -191,7 +196,8 @@ $insightPrintSettings = getPrintSettings(null, $insightCompanyId);
 }
 
 .nav-pills .nav-link.active {
-    background-color: #1b3d94;
+    background-color: var(--brand-primary) !important;
+    color: #ffffff !important;
 }
 
 //SaNDS Alert

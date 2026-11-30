@@ -75,9 +75,13 @@ include ROOT_PATH . '/view/envinclude.php';
         #serviceTable.dataTable.table-striped tbody tr.selected, #serviceTable.dataTable.table-striped tbody tr.selected > *,
         #serviceTable.dataTable.table-striped tbody tr.selected:hover, #serviceTable.dataTable.table-striped tbody tr.selected:hover > *,
         #serviceTable.dataTable.table-striped > tbody > tr:nth-of-type(odd).selected, #serviceTable.dataTable.table-striped > tbody > tr:nth-of-type(odd).selected > * {
-            background-color: #2b54b8 !important;
+            --bs-table-bg-state: var(--brand-primary) !important;
+            --bs-table-bg-type: var(--brand-primary) !important;
+            --bs-table-accent-bg: var(--brand-primary) !important;
+            --bs-table-bg: var(--brand-primary) !important;
+            background-color: var(--brand-primary) !important;
             color: #ffffff !important;
-            box-shadow: none !important;
+            box-shadow: inset 0 0 0 9999px var(--brand-primary) !important;
             outline: none !important;
         }
 
@@ -86,7 +90,7 @@ include ROOT_PATH . '/view/envinclude.php';
         #garageTable.dataTable tbody tr:not(.selected):hover > *, #garageTable.dataTable.table-hover tbody tr:not(.selected):hover > *,
         #serviceTable tbody tr:not(.selected):hover, #serviceTable tbody tr:not(.selected):hover > td, #serviceTable tbody tr:not(.selected):hover > th,
         #serviceTable.dataTable tbody tr:not(.selected):hover > *, #serviceTable.dataTable.table-hover tbody tr:not(.selected):hover > * {
-            background-color: rgba(43, 84, 184, 0.15) !important;
+            background-color: rgba(var(--brand-primary-rgb), 0.12) !important;
             color: inherit !important;
         }
 

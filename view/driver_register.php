@@ -93,9 +93,13 @@ include ROOT_PATH . '/view/envinclude.php';
         #driverTable.dataTable.table-striped tbody tr.selected:hover > *,
         #driverTable.dataTable.table-striped > tbody > tr:nth-of-type(odd).selected,
         #driverTable.dataTable.table-striped > tbody > tr:nth-of-type(odd).selected > * {
-            background-color: #2b54b8 !important;
+            --bs-table-bg-state: var(--brand-primary) !important;
+            --bs-table-bg-type: var(--brand-primary) !important;
+            --bs-table-accent-bg: var(--brand-primary) !important;
+            --bs-table-bg: var(--brand-primary) !important;
+            background-color: var(--brand-primary) !important;
             color: #ffffff !important;
-            box-shadow: none !important;
+            box-shadow: inset 0 0 0 9999px var(--brand-primary) !important;
             outline: none !important;
         }
 
@@ -105,7 +109,7 @@ include ROOT_PATH . '/view/envinclude.php';
         #driverTable tbody tr:not(.selected):hover > th,
         #driverTable.dataTable tbody tr:not(.selected):hover > *,
         #driverTable.dataTable.table-hover tbody tr:not(.selected):hover > * {
-            background-color: rgba(43, 84, 184, 0.15) !important;
+            background-color: rgba(var(--brand-primary-rgb), 0.12) !important;
             color: inherit !important;
         }
 
@@ -272,19 +276,13 @@ include ROOT_PATH . '/view/envinclude.php';
         #driverTable tbody tr:focus-visible {
             outline: none !important;
             box-shadow: none !important;
-            background-color: inherit !important;
         }
         
-        /* Force red selection */
+        /* Template-matched selection */
         #driverTable tbody tr.selected,
         #driverTable tbody tr.selected td {
-            background-color: red !important;
-            color: white !important;
-        }
-        
-        /* Prevent hover from interfering */
-        #driverTable tbody tr:hover {
-            background-color: inherit !important;
+            background-color: var(--brand-primary) !important;
+            color: #ffffff !important;
         }
        
         
