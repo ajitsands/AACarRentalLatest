@@ -91,8 +91,8 @@ if (!empty($_SERVER['HTTP_HOST'])) {
     $isLocalHost = ($reqHostLow === 'localhost' || $reqHostLow === '127.0.0.1');
     if (!$isLocalHost) {
         $srvDbHost = $_ENV['SERVER_DB_HOST'] ?? 'localhost';
-        $srvDbName = $_ENV['SERVER_DB_NAME'] ?? 'fastlinkpayment_carrental_db_new';
-        $srvDbUser = $_ENV['SERVER_DB_USER'] ?? 'fastlinkpayment_carrental_db_new_user';
+        $srvDbName = $_ENV['SERVER_DB_NAME'] ?? 'aa_carrental_db';
+        $srvDbUser = $_ENV['SERVER_DB_USER'] ?? 'aa_carrental_user';
         $srvDbPass = $_ENV['SERVER_DB_PASS'] ?? 'S@nds1@b';
         foreach ([
             'DB_HOST' => $srvDbHost,

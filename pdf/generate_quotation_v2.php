@@ -117,7 +117,7 @@ class AA_PDF extends TCPDF
     {
         $ps = $this->printSettings;
         $accentRgb = $ps['accent_rgb'] ?? [27, 61, 148];
-        $logo_file = !empty($ps['show_logo']) ? ($ps['logo_abs_path'] ?? '../assets/img/logo_new/fastlinklogoblue.png') : '';
+        $logo_file = !empty($ps['show_logo']) ? ($ps['logo_abs_path'] ?? '../assets/img/logo_new/logo.png') : '';
         if ($logo_file !== '' && file_exists($logo_file)) {
             $this->Image($logo_file, 20, 5, 0, 20, '', '', 'T', false, 300, '', false, false, 0, false, false, false);
         }

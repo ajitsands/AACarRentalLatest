@@ -7,6 +7,30 @@ if (!isset($_SESSION['user_id']) || empty($_SESSION['user_id'])) {
     exit();
 }
 include ROOT_PATH . '/view/envinclude.php';
+
+$dbCc = new ClassDatabaseConnection();
+$pdoCc = $dbCc->pdo;
+$userCompanyJsonCc = isset($_SESSION['company_json']) ? json_decode($_SESSION['company_json'], true) : [];
+$userCompanyIdsCc = [];
+if (is_array($userCompanyJsonCc)) {
+    foreach ($userCompanyJsonCc as $c) {
+        if (isset($c['ids'])) {
+            $userCompanyIdsCc[] = $c['ids'];
+        }
+    }
+}
+$companies = [];
+try {
+    if (!empty($userCompanyIdsCc)) {
+        $placeholdersCc = implode(',', array_fill(0, count($userCompanyIdsCc), '?'));
+        $stmtCc = $pdoCc->prepare("SELECT ids, company_name, company_code, badge_bg_color, badge_text_color FROM tbl_company WHERE ids IN ($placeholdersCc) AND status = 'Active' ORDER BY company_name");
+        $stmtCc->execute($userCompanyIdsCc);
+    } else {
+        $stmtCc = $pdoCc->query("SELECT ids, company_name, company_code, badge_bg_color, badge_text_color FROM tbl_company WHERE status = 'Active' ORDER BY company_name");
+    }
+    $companies = $stmtCc->fetchAll(PDO::FETCH_ASSOC);
+} catch (Exception $e) {}
+$isSingleCompany = count($companies) <= 1;
 ?>
 <!doctype html>
 <html
@@ -112,7 +136,20 @@ include ROOT_PATH . '/view/envinclude.php';
                         <div class="card shadow-sm">
                             <div class="card-header border-bottom py-3">
                                 <div class="row g-2 align-items-end">
-                                    <div class="col-md-3">
+                                    <div class="col-md-2">
+                                        <label class="form-label small fw-semibold mb-1" for="ccCompanyFilter">Company</label>
+                                        <select id="ccCompanyFilter" class="form-select form-select-sm" <?= $isSingleCompany ? 'readonly' : '' ?>>
+                                            <?php if (!$isSingleCompany): ?>
+                                                <option value="All" selected>All Companies</option>
+                                            <?php endif; ?>
+                                            <?php foreach ($companies as $c): ?>
+                                                <option value="<?php echo htmlspecialchars($c['ids']); ?>">
+                                                    <?php echo htmlspecialchars($c['company_name']); ?>
+                                                </option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </div>
+                                    <div class="col-md-2">
                                         <label class="form-label small fw-semibold mb-1">Status Filter</label>
                                         <select id="ccStatusFilter" class="form-select form-select-sm">
                                             <option value="all" selected>All Cheques</option>
@@ -133,9 +170,9 @@ include ROOT_PATH . '/view/envinclude.php';
                                         <label class="form-label small fw-semibold mb-1">To Cheque Date</label>
                                         <input type="date" id="ccToDate" class="form-control form-control-sm">
                                     </div>
-                                    <div class="col-md-3">
+                                    <div class="col-md-2">
                                         <label class="form-label small fw-semibold mb-1">Search</label>
-                                        <input type="text" id="ccSearchInput" class="form-control form-control-sm" placeholder="Cheque No, Customer, Agreement, Bank...">
+                                        <input type="text" id="ccSearchInput" class="form-control form-control-sm" placeholder="Cheque No, Customer, Agreement...">
                                     </div>
                                     <div class="col-md-2 d-flex gap-2">
                                         <button type="button" id="btnResetChequeFilters" class="btn btn-sm btn-outline-secondary flex-grow-1">Reset</button>
@@ -232,7 +269,7 @@ include ROOT_PATH . '/view/envinclude.php';
                 if (toD && (!cd || cd > toD)) return false;
 
                 if (q) {
-                    const hay = [r.ref_no, r.customer_name, r.customer_mobile, r.agreement_no, r.trans_type, r.bank_name, r.company_bank_name].join(' ').toLowerCase();
+                    const hay = [r.ref_no, r.customer_name, r.customer_mobile, r.agreement_no, r.company_name, r.trans_type, r.bank_name, r.company_bank_name].join(' ').toLowerCase();
                     if (!hay.includes(q)) return false;
                 }
                 return true;
@@ -267,7 +304,16 @@ include ROOT_PATH . '/view/envinclude.php';
                         },
                         {
                             data: null,
-                            render: r => `<div>${esc(r.agreement_no || '-')}</div><small class="text-muted">${esc(r.trans_type || '')}</small>`
+                            render: r => {
+                                let badge = '';
+                                if (r.company_name) {
+                                    const cidInt = parseInt(r.company_id || 0, 10);
+                                    const bg = r.badge_bg_color || (cidInt === 2 ? '#ede9fe' : '#fee2e2');
+                                    const txt = r.badge_text_color || (cidInt === 2 ? '#5b21b6' : '#991b1b');
+                                    badge = `<div><span class="badge mt-1" style="background-color:${bg};color:${txt};">${esc(r.company_name)}</span></div>`;
+                                }
+                                return `<div>${esc(r.agreement_no || '-')}</div><small class="text-muted">${esc(r.trans_type || '')}</small>${badge}`;
+                            }
                         },
                         {
                             data: null,
@@ -333,7 +379,8 @@ include ROOT_PATH . '/view/envinclude.php';
         }
 
         function loadCheques() {
-            $.get('/CustomerLedgerController', { action: 'GetChequesCollection' }, function(res) {
+            const companyId = $('#ccCompanyFilter').val() || 'All';
+            $.get('/CustomerLedgerController', { action: 'GetChequesCollection', company_id: companyId }, function(res) {
                 if (!res || !res.status) return;
                 allCheques = res.data || [];
                 const s = res.summary || {};
@@ -366,14 +413,18 @@ include ROOT_PATH . '/view/envinclude.php';
             renderTable();
         });
 
+        $('#ccCompanyFilter').on('change', loadCheques);
         $('#ccStatusFilter, #ccFromDate, #ccToDate').on('change', renderTable);
         $('#ccSearchInput').on('input', renderTable);
         $('#btnRefreshCheques').on('click', loadCheques);
         $('#btnResetChequeFilters').on('click', function() {
             $('.cc-kpi-card').removeClass('active-kpi');
+            if ($('#ccCompanyFilter option[value="All"]').length) {
+                $('#ccCompanyFilter').val('All');
+            }
             $('#ccStatusFilter').val('all');
             $('#ccFromDate, #ccToDate, #ccSearchInput').val('');
-            renderTable();
+            loadCheques();
         });
 
         $(document).on('click', '.btn-cc-status', function() {

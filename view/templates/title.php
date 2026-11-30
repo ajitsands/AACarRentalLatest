@@ -1,1 +1,1 @@
-<title>Fast Link Car Rental Portal</title>
+<title>Car Rental Portal</title>

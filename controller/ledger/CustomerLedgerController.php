@@ -43,8 +43,15 @@ class CustomerLedgerController
                 break;
             case 'GetContracts':
                 $customer_code = $_GET['customer_code'] ?? '';
-                $sql = "SELECT ids AS id, agreement_no AS text FROM tbl_vehicle_rentout_contracts WHERE customer_code = ? ORDER BY ids DESC";
-                $res = $this->varPDOModelObj->ListFromTable($sql, [$customer_code]);
+                $company_id = $_GET['company_id'] ?? 'All';
+                $sql = "SELECT ids AS id, agreement_no AS text FROM tbl_vehicle_rentout_contracts WHERE customer_code = ?";
+                $params = [$customer_code];
+                if (!empty($company_id) && strtolower($company_id) !== 'all') {
+                    $sql .= " AND company_id = ?";
+                    $params[] = (int)$company_id;
+                }
+                $sql .= " ORDER BY ids DESC";
+                $res = $this->varPDOModelObj->ListFromTable($sql, $params);
                 $data = json_decode($res, true);
                 echo json_encode($data['data'] ?? []);
                 break;
@@ -354,6 +361,33 @@ class CustomerLedgerController
 
     private function handleGetChequesCollection()
     {
+        $company_id = $_GET['company_id'] ?? 'All';
+        $userCompanyJson = isset($_SESSION['company_json']) ? json_decode($_SESSION['company_json'], true) : [];
+        $allowedCompanyIds = [];
+        if (is_array($userCompanyJson)) {
+            foreach ($userCompanyJson as $uc) {
+                if (isset($uc['ids'])) {
+                    $allowedCompanyIds[] = (int)$uc['ids'];
+                }
+            }
+        }
+
+        $whereComp = "";
+        $params = [];
+        if (!empty($company_id) && strtolower($company_id) !== 'all') {
+            $reqCompId = (int)$company_id;
+            if (!empty($allowedCompanyIds) && !in_array($reqCompId, $allowedCompanyIds, true)) {
+                $whereComp = " AND 1 = 0";
+            } else {
+                $whereComp = " AND COALESCE(NULLIF(l.company_id, 0), vc.company_id) = ?";
+                $params[] = $reqCompId;
+            }
+        } elseif (!empty($allowedCompanyIds)) {
+            $placeholders = implode(',', array_fill(0, count($allowedCompanyIds), '?'));
+            $whereComp = " AND COALESCE(NULLIF(l.company_id, 0), vc.company_id) IN ($placeholders)";
+            $params = array_merge($params, $allowedCompanyIds);
+        }
+
         $sql = "
             SELECT
                 l.ids,
@@ -369,6 +403,10 @@ class CustomerLedgerController
                 l.customer_code,
                 l.contract_ids,
                 COALESCE(NULLIF(l.agreement_no, ''), vc.agreement_no, '') AS agreement_no,
+                comp.ids AS company_id,
+                comp.company_name,
+                comp.badge_bg_color,
+                comp.badge_text_color,
                 c.customer_name,
                 c.customer_mobile,
                 b.bank_name,
@@ -387,7 +425,8 @@ class CustomerLedgerController
             LEFT JOIN tbl_banks b ON b.ids = l.bank_id
             LEFT JOIN tbl_banks cb ON cb.ids = l.company_bank_id
             LEFT JOIN tbl_vehicle_rentout_contracts vc ON vc.ids = l.contract_ids
-            WHERE l.payment_method = 'Cheque'
+            LEFT JOIN tbl_company comp ON comp.ids = COALESCE(NULLIF(l.company_id, 0), vc.company_id)
+            WHERE l.payment_method = 'Cheque' $whereComp
             ORDER BY
                 CASE
                     WHEN COALESCE(NULLIF(l.cheque_status, ''), 'Pending') = 'Pending' AND l.cheque_date < CURDATE() THEN 1
@@ -400,7 +439,7 @@ class CustomerLedgerController
                 l.ids DESC
         ";
         $stmt = $this->varPDOModelObj->varDBPDO->prepare($sql);
-        $stmt->execute();
+        $stmt->execute($params);
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         $summary = [
@@ -466,6 +505,14 @@ class CustomerLedgerController
             return;
         }
 
+        $company_id = $_GET['company_id'] ?? 'All';
+        $whereComp = "";
+        $params = [$customer_code];
+        if (!empty($company_id) && strtolower($company_id) !== 'all') {
+            $whereComp = " AND vc.company_id = ?";
+            $params[] = (int)$company_id;
+        }
+
         $sql = "SELECT vc.ids AS contract_id,
                        vc.agreement_no,
                        vc.vehicle_no,
@@ -474,13 +521,18 @@ class CustomerLedgerController
                        vc.service_end_date_time,
                        vc.return_date,
                        vc.vechile_details,
+                       vc.company_id,
+                       comp.company_name,
+                       comp.badge_bg_color,
+                       comp.badge_text_color,
                        COALESCE((SELECT SUM(l.debit) FROM tbl_customer_ledger l WHERE l.contract_ids = vc.ids), 0) AS total_debit,
                        COALESCE((SELECT SUM(CASE WHEN COALESCE(l.cheque_status, '') = 'Bounced' THEN 0 ELSE l.credit END) FROM tbl_customer_ledger l WHERE l.contract_ids = vc.ids), 0) AS total_credit
                 FROM tbl_vehicle_rentout_contracts vc
-                WHERE vc.customer_code = ?
+                LEFT JOIN tbl_company comp ON comp.ids = vc.company_id
+                WHERE vc.customer_code = ? $whereComp
                 ORDER BY vc.ids DESC";
         $stmt = $this->varPDOModelObj->varDBPDO->prepare($sql);
-        $stmt->execute([$customer_code]);
+        $stmt->execute($params);
         $contracts = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         $stmtCm = $this->varPDOModelObj->varDBPDO->prepare(
@@ -530,6 +582,13 @@ class CustomerLedgerController
                 $params[] = $custNumericId;
             }
 
+            $company_id = $_GET['company_id'] ?? 'All';
+            $whereComp = "";
+            if (!empty($company_id) && strtolower($company_id) !== 'all') {
+                $whereComp = " AND COALESCE(NULLIF(l.company_id, 0), vc.company_id) = ?";
+                $params[] = (int)$company_id;
+            }
+
             $sql = "SELECT l.*,
                            COALESCE(NULLIF(l.agreement_no, ''), vc.agreement_no, '') AS agreement_no,
                            b.bank_name, b.account_no,
@@ -538,7 +597,7 @@ class CustomerLedgerController
                     LEFT JOIN tbl_vehicle_rentout_contracts vc ON vc.ids = l.contract_ids
                     LEFT JOIN tbl_banks b ON l.bank_id = b.ids 
                     LEFT JOIN tbl_banks cb ON l.company_bank_id = cb.ids 
-                    WHERE ($whereCust)
+                    WHERE ($whereCust) $whereComp
                     ORDER BY l.trans_date ASC, l.ids ASC";
             $stmt = $pdo->prepare($sql);
             $stmt->execute($params);

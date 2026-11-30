@@ -116,8 +116,8 @@ $driver = json_decode($data['driver_details'] ?? '{}', true);
 
 class AA_Contract_PDF extends TCPDF {
     public function Header() {
-        $logo_jpg = 'assets/img/logo_new/fastlinklogoblue.png';
-        $logo_png = 'assets/img/logo_new/fastlinklogoblue.png';
+        $logo_jpg = 'assets/img/logo_new/logo.png';
+        $logo_png = 'assets/img/logo_new/logo.png';
         
         if (file_exists($logo_jpg)) {
             $this->Image($logo_jpg, 15, 10, 45, 0, '', '', 'T', false, 300, '', false, false, 0, false, false, false);

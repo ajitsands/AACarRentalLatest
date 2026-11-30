@@ -143,7 +143,7 @@
                                         <div class="card-body p-2 fs-13">
                                             <div class="mb-1">
                                                 <span class="text-muted d-block" style="font-size: 11px;">Reg Company</span>
-                                                <strong class="text-success" id="vpRegCompany"></strong>
+                                                <span id="vpRegCompany"></span>
                                             </div>
                                             <div id="vpOutsourceDiv">
                                                 <span class="text-muted d-block" style="font-size: 11px;">Outsource Vendor</span>
@@ -199,3 +199,28 @@
         </div>
     </div>
 </div>
+<script>
+(function() {
+    function formatVpRegCompanyBadge() {
+        const el = document.getElementById('vpRegCompany');
+        if (!el || typeof window.renderCompanyBadgeHtml !== 'function') return;
+        // Skip if already rendered as a badge
+        if (el.querySelector('.badge')) return;
+        const rawText = (el.textContent || '').trim();
+        if (!rawText || rawText === '-' || rawText === 'N/A') return;
+        const badgeHtml = window.renderCompanyBadgeHtml(rawText, null, 'mt-1');
+        if (badgeHtml) {
+            el.innerHTML = badgeHtml;
+        }
+    }
+    const target = document.getElementById('vpRegCompany');
+    if (target && typeof MutationObserver !== 'undefined') {
+        const obs = new MutationObserver(formatVpRegCompanyBadge);
+        obs.observe(target, { childList: true, characterData: true, subtree: true });
+    }
+    const modal = document.getElementById('vehicleProfileModal');
+    if (modal) {
+        modal.addEventListener('shown.bs.modal', formatVpRegCompanyBadge);
+    }
+})();
+</script>

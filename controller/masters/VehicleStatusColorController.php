@@ -10,7 +10,7 @@ $tableName  = $isContract ? 'tbl_contract_status_colors' : 'tbl_vehicle_status_c
 
 try {
     $host = $_ENV['DB_HOST'] ?? (defined('DB_HOST') ? DB_HOST : '127.0.0.1');
-    $db   = $_ENV['DB_NAME'] ?? (defined('DB_NAME') ? DB_NAME : 'db_fastlink_carrental');
+    $db   = $_ENV['DB_NAME'] ?? (defined('DB_NAME') ? DB_NAME : 'db_aa_carrental');
     $user = $_ENV['DB_USER'] ?? (defined('DB_USER') ? DB_USER : 'root');
     $pass = $_ENV['DB_PASS'] ?? (defined('DB_PASS') ? DB_PASS : '');
     $pdo = new PDO("mysql:host=$host;dbname=$db;charset=utf8mb4", $user, $pass, [

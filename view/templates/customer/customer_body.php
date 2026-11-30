@@ -3,15 +3,6 @@
 <div class="layout-demo-placeholder ">
 	
 	<div class="container-fluid flex-grow-1 container-p-y">
-
-                <div class="d-flex justify-content-between align-items-center mb-4">
-                    <div>
-                        <h4 class="fw-bold mb-1" style="color: #1b3d94;">
-                            <i class="ri-group-line me-1"></i> Customers Master
-                        </h4>
-                        <p class="text-muted mb-0">Manage customer profiles, license details, accounts, and blacklist status.</p>
-                    </div>
-                </div>
                
                 <div class="row">
                   <!-- First column-->

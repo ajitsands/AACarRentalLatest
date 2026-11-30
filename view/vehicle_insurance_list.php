@@ -61,7 +61,7 @@ include ROOT_PATH . '/view/envinclude.php';
     
     <style>
     .custom-modal-header {
-        background: linear-gradient(135deg, #1b3d94, #153075);
+        background: var(--brand-nav-gradient, linear-gradient(135deg, #1f1b1b, #381860, #9b1838)) !important;
         color: white !important; 
         border-bottom: none;
     }

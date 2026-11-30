@@ -53,6 +53,8 @@ class QuoationController
         $this->customer_email = $_POST['customer_email'] ?? null;
         $this->customer_cpr_cr = $_POST['customer_cpr_cr'] ?? null;
         $this->customer_address = $_POST['customer_address'] ?? null;
+        $this->customer_type = trim((string)($_POST['customer_type'] ?? ''));
+        $this->customer_account = trim((string)($_POST['customer_account'] ?? ''));
         $this->quotation_date = !empty($_POST['quotation_date']) ? $_POST['quotation_date'] : null;
         $this->quotation_prefix = $_POST['quotation_prefix'] ?? null;
        
@@ -174,7 +176,7 @@ class QuoationController
              
         ];
         
-        $array[9] = "SELECT * FROM quotations WHERE id = :quotationId ";
+        $array[9] = "SELECT q.*, COALESCE(NULLIF(q.customer_type, ''), cd.customer_type) AS customer_type, COALESCE(NULLIF(q.customer_account, ''), ca.account_name) AS account_name FROM quotations q LEFT JOIN customer_details cd ON cd.customer_id = q.customer_code LEFT JOIN tbl_customer_accounts ca ON ca.ids = cd.customer_account_id WHERE q.id = :quotationId ";
         
         $this->params[9] = [
              ':quotationId' => $this->quotation_id
@@ -327,6 +329,56 @@ class QuoationController
                 ]);
             
             break;
+
+            case 'SetDefaultIntroduction':
+                $defId = (int)($this->id ?? ($_POST['id'] ?? 0));
+                if ($defId <= 0) {
+                    echo json_encode(['status' => false, 'message' => 'Invalid introduction ID']);
+                    break;
+                }
+                try {
+                    $this->varPDOModelObj->selectexecuteQuery("ALTER TABLE tbl_quotation_introduction ADD COLUMN is_default TINYINT(1) NOT NULL DEFAULT 0");
+                } catch (\Throwable $e) {}
+                $this->varPDOModelObj->UpdateTable("UPDATE tbl_quotation_introduction SET is_default = 0 WHERE company_id = ?", [$this->company_id]);
+                $this->varPDOModelObj->UpdateTable("UPDATE tbl_quotation_introduction SET is_default = 1 WHERE ids = ?", [$defId]);
+                echo json_encode(['status' => true, 'message' => 'Default introduction updated']);
+            break;
+
+            case 'SetDefaultTermsCondition':
+                $defId = (int)($this->id ?? ($_POST['id'] ?? 0));
+                if ($defId <= 0) {
+                    echo json_encode(['status' => false, 'message' => 'Invalid terms ID']);
+                    break;
+                }
+                try {
+                    $this->varPDOModelObj->selectexecuteQuery("ALTER TABLE tbl_terms_and_condition ADD COLUMN is_default TINYINT(1) NOT NULL DEFAULT 0");
+                } catch (\Throwable $e) {}
+                $this->varPDOModelObj->UpdateTable("UPDATE tbl_terms_and_condition SET is_default = 0 WHERE company_id = ?", [$this->company_id]);
+                $this->varPDOModelObj->UpdateTable("UPDATE tbl_terms_and_condition SET is_default = 1 WHERE ids = ?", [$defId]);
+                echo json_encode(['status' => true, 'message' => 'Default terms & conditions updated']);
+            break;
+
+            case 'GetDefaultTemplates':
+                $defIntro = '';
+                $defTerms = '';
+                try {
+                    $stI = $this->varPDOModelObj->selectexecuteQuery("SELECT intrn_content FROM tbl_quotation_introduction WHERE company_id = ? AND is_default = 1 ORDER BY ids DESC LIMIT 1", [$this->company_id]);
+                    if ($stI && ($rI = $stI->fetch(PDO::FETCH_ASSOC))) {
+                        $defIntro = $rI['intrn_content'] ?? '';
+                    }
+                } catch (\Throwable $e) {}
+                try {
+                    $stT = $this->varPDOModelObj->selectexecuteQuery("SELECT terms_condition FROM tbl_terms_and_condition WHERE company_id = ? AND is_default = 1 ORDER BY ids DESC LIMIT 1", [$this->company_id]);
+                    if ($stT && ($rT = $stT->fetch(PDO::FETCH_ASSOC))) {
+                        $defTerms = $rT['terms_condition'] ?? '';
+                    }
+                } catch (\Throwable $e) {}
+                echo json_encode([
+                    'status' => true,
+                    'introduction' => $defIntro,
+                    'terms' => $defTerms
+                ]);
+            break;
             case 'SaveQuotation':
                     $userPermissions = isset($_SESSION['permissions']) ? (is_array($_SESSION['permissions']) ? $_SESSION['permissions'] : explode(',', $_SESSION['permissions'])) : [];
                     $loggedInRoleIds = array_map('intval', explode(',', $_SESSION['user_role_id'] ?? ''));
@@ -354,7 +406,19 @@ class QuoationController
                                 }
                                 
                                 $newQuotation = implode('/', $parts);
-                                
+
+                            try {
+                                foreach ([
+                                    'customer_type' => 'VARCHAR(100) NULL',
+                                    'customer_account' => 'VARCHAR(255) NULL',
+                                ] as $colName => $colDef) {
+                                    $chkCol = $this->varPDOModelObj->selectexecuteQuery("SHOW COLUMNS FROM quotations LIKE '{$colName}'");
+                                    if ($chkCol && $chkCol->rowCount() === 0) {
+                                        $this->varPDOModelObj->executeQuery("ALTER TABLE quotations ADD COLUMN {$colName} {$colDef}");
+                                    }
+                                }
+                            } catch (\Throwable $e) {}
+
                             $sqlUpdate = "UPDATE quotations SET
                                         customer_code = :customer_code,
                                         customer_name = :customer_name,
@@ -381,7 +445,9 @@ class QuoationController
                                         introduction= :introduction,
                                         attention = :attention,
                                         quotation_no = :quotation_no,
-                                        user_prefix = :user_prefix
+                                        user_prefix = :user_prefix,
+                                        customer_type = :customer_type,
+                                        customer_account = :customer_account
                                     WHERE id = :quotation_id";
                             $updateParams = [
                                 ':customer_code' => $this->customer_code,
@@ -410,6 +476,8 @@ class QuoationController
                                 ':attention' => $this->attentionValue,
                                 ':quotation_no' => $newQuotation,
                                 ':user_prefix' => $this->quotation_prefix,
+                                ':customer_type' => $this->customer_type,
+                                ':customer_account' => $this->customer_account,
                                 ':quotation_id' => $this->quotation_id
                              ];
                              
@@ -444,20 +512,32 @@ class QuoationController
                                 throw new Exception("Error generating quotation number.");
                             }
                 
+                            try {
+                                foreach ([
+                                    'customer_type' => 'VARCHAR(100) NULL',
+                                    'customer_account' => 'VARCHAR(255) NULL',
+                                ] as $colName => $colDef) {
+                                    $chkCol = $this->varPDOModelObj->selectexecuteQuery("SHOW COLUMNS FROM quotations LIKE '{$colName}'");
+                                    if ($chkCol && $chkCol->rowCount() === 0) {
+                                        $this->varPDOModelObj->executeQuery("ALTER TABLE quotations ADD COLUMN {$colName} {$colDef}");
+                                    }
+                                }
+                            } catch (\Throwable $e) {}
+
                             $sqlInsert = "INSERT INTO quotations
                                     (user_prefix, quotation_no, quotation_date, customer_code,
                                      customer_name, customer_phone, customer_email,customer_cpr_cr, customer_address,
                                      items, subtotal, vat_total, grand_total, draft, reference_number,
                                      total_discount, total_discount_amount, after_discount_amount,
                                      user_id, user_name, company_id, company_name,
-                                     allItemSubtotal, attention, terms, introduction)
+                                     allItemSubtotal, attention, terms, introduction, customer_type, customer_account)
                                     VALUES
                                     (:user_prefix, :quotation_no, :quotation_date, :customer_code,
                                      :customer_name, :customer_phone, :customer_email, :customer_cpr_cr, :customer_address,
                                      :items, :subtotal, :vat_total, :grand_total, :draft, :reference_number,
                                      :total_discount, :total_discount_amount, :after_discount_amount,
                                      :user_id, :user_name, :company_id, :company_name,
-                                     :allItemSubtotal, :attention, :terms, :introduction)";
+                                     :allItemSubtotal, :attention, :terms, :introduction, :customer_type, :customer_account)";
                             $insertParams = [
                                 ':user_prefix' => $this->quotation_prefix,
                                 ':quotation_no' => $quotation_no,
@@ -484,7 +564,9 @@ class QuoationController
                                 ':allItemSubtotal' => $this->allItemSubtotal,
                                 ':attention' => $this->attentionValue,
                                 ':terms' => $this->termsContentValue,
-                                ':introduction' => $this->introContentValue
+                                ':introduction' => $this->introContentValue,
+                                ':customer_type' => $this->customer_type,
+                                ':customer_account' => $this->customer_account
                                 ];
                                
                             $this->ReturnData =  $this->varPDOModelObj->AddToTable($sqlInsert,$insertParams);
@@ -533,7 +615,7 @@ class QuoationController
             
             $placeholders = implode(',', array_fill(0, count($companyIds), '?'));
             
-            $sql = "SELECT quotations.*, tbl_company.company_name 
+            $sql = "SELECT quotations.*, tbl_company.company_name, tbl_company.badge_bg_color, tbl_company.badge_text_color 
                     FROM quotations 
                     LEFT JOIN tbl_company ON quotations.company_id = tbl_company.ids 
                     WHERE quotations.company_id IN ($placeholders) AND quotations.draft = ? AND quotations.quotation_date BETWEEN ? AND ? ";
@@ -569,11 +651,17 @@ class QuoationController
                     $id = (int)$row['id'];
                     $quotation_no = htmlspecialchars($row['quotation_no']);
                     $company_name = htmlspecialchars($row['company_name'] ?? '');
-                    $quotation_no_html = "{$quotation_no}<br><span class='badge bg-primary mt-1'>{$company_name}</span>";
+                    $isClassComp = stripos($company_name, 'class') !== false;
+                    $cBg = htmlspecialchars(!empty($row['badge_bg_color']) ? $row['badge_bg_color'] : ($isClassComp ? '#f3e8ff' : '#fff4e5'));
+                    $cFg = htmlspecialchars(!empty($row['badge_text_color']) ? $row['badge_text_color'] : ($isClassComp ? '#381860' : '#b43c00'));
+                    $compBadgeHtml = $company_name !== ''
+                        ? "<span class='badge mt-1' style='background-color:{$cBg};color:{$cFg};border:1px solid {$cFg};font-size:11px;'><i class='ri-building-2-line me-1'></i>{$company_name}</span>"
+                        : '';
+                    $quotation_no_html = "<div class='fw-bold text-primary'>{$quotation_no}</div>{$compBadgeHtml}";
                     $customer_name = htmlspecialchars($row['customer_name']);
                     $customer_phone = htmlspecialchars($row['customer_phone']);
                     $customer_cpr_cr = htmlspecialchars($row['customer_cpr_cr']);
-                    $customer_val=$customer_name.' | '.$customer_phone.' | '.$customer_cpr_cr;
+                    $customer_val = "<div class='fw-semibold'>{$customer_name}</div><div class='small text-muted'>{$customer_phone}" . ($customer_cpr_cr !== '' ? " | {$customer_cpr_cr}" : '') . "</div>";
                     $checked = ($row['quotation_status']== 'Approved') ? 'checked' : '';
                     $userPermissions = isset($_SESSION['permissions']) ? (is_array($_SESSION['permissions']) ? $_SESSION['permissions'] : explode(',', $_SESSION['permissions'])) : [];
                     $loggedInRoleIds = array_map('intval', explode(',', $_SESSION['user_role_id'] ?? ''));
@@ -609,8 +697,8 @@ class QuoationController
                         "<div style='text-align:right'>{$grand}</div>",
                          
                         $statusHtml,
-                        "<button class='btn btn-sm btn-primary viewQuotation' data-id='{$id}'>
-                            <span class='ri ri-edit-box-line icon-18px'></span>
+                        "<button type='button' class='btn btn-xs btn-primary viewQuotation' data-id='{$id}' title='Open Quotation'>
+                            <i class='ri-edit-box-line me-1'></i>Open
                         </button>",
                         // "<div class='d-flex gap-1 '>
                             

@@ -179,6 +179,8 @@ if ($action === 'get_report') {
             l.vehicle_ids,
             c.customer_name as log_customer_name,
             comp.company_name as vehicle_company_name,
+            comp.badge_bg_color as vehicle_company_bg,
+            comp.badge_text_color as vehicle_company_fg,
             st.staff_name,
             g.garage_name
         FROM tbl_vehicle_log_movement l
@@ -197,6 +199,25 @@ if ($action === 'get_report') {
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
     $logs = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    // Lookup Agreement Statuses from tbl_vehicle_rentout_contracts by reference_no
+    $agrStatusMap = [];
+    try {
+        $refList = [];
+        foreach ($logs as $lItem) {
+            $rNo = trim((string)($lItem['reference_no'] ?? ''));
+            if ($rNo !== '') $refList[$rNo] = $rNo;
+        }
+        if (!empty($refList)) {
+            $vals = array_values($refList);
+            $phR = implode(',', array_fill(0, count($vals), '?'));
+            $stRef = $pdo->prepare("SELECT agreement_no, agreement_status FROM tbl_vehicle_rentout_contracts WHERE agreement_no IN ($phR)");
+            $stRef->execute($vals);
+            while ($rRow = $stRef->fetch(PDO::FETCH_ASSOC)) {
+                $agrStatusMap[trim((string)$rRow['agreement_no'])] = trim((string)$rRow['agreement_status']);
+            }
+        }
+    } catch (Throwable $ignored) {}
     
     // Process "KM Used"
     // Since we order by vehicle_ids ASC, log_datetime ASC, we can just track the previous odometer reading for each vehicle
@@ -290,7 +311,10 @@ if ($action === 'get_report') {
             $vehicleMetaHtml = "<div class='small text-muted mt-1 d-flex flex-wrap align-items-center gap-2'>"
                 . "<span><i class='ri-barcode-line me-1'></i>Chassis: <strong>{$chassis}</strong></span>";
             if ($compName !== '') {
-                $vehicleMetaHtml .= "<span class='text-success'><i class='ri-building-line me-1'></i>{$compName}</span>";
+                $isClassComp = stripos($compName, 'class') !== false;
+                $cBg = htmlspecialchars(!empty($log['vehicle_company_bg']) ? $log['vehicle_company_bg'] : ($isClassComp ? '#f3e8ff' : '#fff4e5'));
+                $cFg = htmlspecialchars(!empty($log['vehicle_company_fg']) ? $log['vehicle_company_fg'] : ($isClassComp ? '#381860' : '#b43c00'));
+                $vehicleMetaHtml .= "<span class='badge' style='background-color:{$cBg};color:{$cFg};border:1px solid {$cFg};font-size:11px;'><i class='ri-building-2-line me-1'></i>{$compName}</span>";
             }
             if ($isOutsourced && $outsourceName !== '') {
                 $vehicleMetaHtml .= "<span class='badge bg-label-warning'><i class='ri-share-forward-line me-1'></i>Outsource: {$outsourceName}</span>";
@@ -317,11 +341,11 @@ if ($action === 'get_report') {
             if ($log['action_type'] === 'Creation' || $oldStatusRaw === '') {
                 $oldStatusHtml = '<span class="badge rounded-pill bg-label-secondary">N/A</span>';
             } else {
-                $oldStyle = VehicleStatusHelper::getBadgeStyle($oldStatusRaw);
+                $oldStyle = VehicleStatusHelper::getAnyStatusBadgeStyle($oldStatusRaw);
                 $oldStatusHtml = "<span class='badge rounded-pill' style='{$oldStyle}'>{$oldStatusEsc}</span>";
             }
 
-            $newStyle = $newStatusRaw !== '' ? VehicleStatusHelper::getBadgeStyle($newStatusRaw) : '';
+            $newStyle = $newStatusRaw !== '' ? VehicleStatusHelper::getAnyStatusBadgeStyle($newStatusRaw) : '';
             $ns = strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $newStatusRaw));
             
             $html .= "<td class='text-center'>{$oldStatusHtml}</td>";
@@ -337,7 +361,18 @@ if ($action === 'get_report') {
                 $details .= "<br><small class='text-muted'>Garage: " . htmlspecialchars($log['garage_name']) . "</small>";
             }
             if (!empty($log['reference_no'])) {
-                $details .= "<br><small class='text-muted'>Ref No: " . htmlspecialchars($log['reference_no']) . "</small>";
+                $refKey = trim((string)$log['reference_no']);
+                $refHtml = htmlspecialchars($refKey);
+                $agrStatus = $agrStatusMap[$refKey] ?? '';
+                if ($agrStatus !== '') {
+                    $agrStyle = VehicleStatusHelper::getContractBadgeStyle($agrStatus);
+                    $agrEsc = htmlspecialchars($agrStatus);
+                    $agrBadge = $agrStyle !== ''
+                        ? " <span class='badge rounded-pill' style='{$agrStyle};font-size:10px;'>{$agrEsc}</span>"
+                        : " <span class='badge rounded-pill bg-label-secondary' style='font-size:10px;'>{$agrEsc}</span>";
+                    $refHtml .= $agrBadge;
+                }
+                $details .= "<br><small class='text-muted'>Ref No: {$refHtml}</small>";
             }
             
             $details .= "<br><small class='text-muted'>Duration: {$log['duration']}</small>";

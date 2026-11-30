@@ -9,7 +9,7 @@ class MyPDF extends TCPDF {
     // Page header
     public function Header() {
         // Logo path
-        $image_file = __DIR__ . '/../assets/img/logo_new/fastlinklogoblue.png';
+        $image_file = __DIR__ . '/../assets/img/logo_new/logo.png';
 
         // Set logo
         $this->Image($image_file, 10, 10, 50); 

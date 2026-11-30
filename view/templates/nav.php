@@ -1,12 +1,14 @@
 
         <nav class="layout-navbar navbar navbar-expand-xl align-items-center" id="layout-navbar">
           <div class="container-fluid">
-            <div class="navbar-brand app-brand demo d-none d-xl-flex py-0 me-6">
+            <div class="navbar-brand app-brand demo d-flex py-0 me-4 me-xl-6">
               <a href="/Dashboard" class="app-brand-link d-flex align-items-center gap-2">
-                <span class="app-brand-logo demo d-flex align-items-center">
-                  <img src="<?= $_ENV['BASE_URL'] ?>assets/img/logo_new/fastlinklogo_white%20(1).png" id="companyLogo" class="img-fluid app-logo" alt="Fast Link Logo" style="height: 32px; width: auto; object-fit: contain;">
+                <span class="app-brand-logo demo d-flex align-items-center gap-2" style="background: rgba(255, 255, 255, 0.96); padding: 4px 12px; border-radius: 8px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);">
+                  <img src="<?= $_ENV['BASE_URL'] ?>assets/img/logo_new/logo.png" id="companyLogo" class="img-fluid app-logo" alt="AA Car Rental Logo" style="height: 34px; width: auto; object-fit: contain;">
+                  <span style="width: 1px; height: 24px; background: rgba(56, 24, 96, 0.25); display: inline-block;"></span>
+                  <img src="<?= $_ENV['BASE_URL'] ?>assets/img/logo_new/logo_classic.png" id="companyLogoSecondary" class="img-fluid app-logo" alt="Class Rental Car Logo" style="height: 34px; width: auto; object-fit: contain;">
                 </span>
-                <span class="app-brand-text demo menu-text fw-semibold text-white mb-0" style="font-size: 1.15rem; color: #ffffff !important;">Fastlink Car Rental Portal</span>
+                <span class="app-brand-text demo menu-text fw-semibold text-white mb-0 d-none d-sm-inline-block" id="companyBrandText" style="font-size: 1.12rem; color: #ffffff !important;">Car Rental Portal</span>
               </a>
 
               <a href="javascript:void(0);" class="layout-menu-toggle menu-link text-large ms-auto d-xl-none">

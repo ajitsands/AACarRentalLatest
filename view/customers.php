@@ -93,7 +93,7 @@ include ROOT_PATH . '/view/envinclude.php';
         #customerTable.dataTable.table-striped tbody tr.selected:hover > *,
         #customerTable.dataTable.table-striped > tbody > tr:nth-of-type(odd).selected,
         #customerTable.dataTable.table-striped > tbody > tr:nth-of-type(odd).selected > * {
-            background-color: #2b54b8 !important;
+            background-color: var(--brand-primary, #9b1838) !important;
             color: #ffffff !important;
             box-shadow: none !important;
             outline: none !important;
@@ -105,7 +105,7 @@ include ROOT_PATH . '/view/envinclude.php';
         #customerTable tbody tr:not(.selected):hover > th,
         #customerTable.dataTable tbody tr:not(.selected):hover > *,
         #customerTable.dataTable.table-hover tbody tr:not(.selected):hover > * {
-            background-color: rgba(43, 84, 184, 0.15) !important;
+            background-color: var(--brand-tint, rgba(155, 24, 56, 0.10)) !important;
             color: inherit !important;
         }
 

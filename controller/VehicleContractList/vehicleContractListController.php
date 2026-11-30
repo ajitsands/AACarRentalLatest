@@ -2433,7 +2433,7 @@ class VehiclesContractListController
                                     
                                  $updateVehicleQuery = "
                                         UPDATE  tbl_vehicles
-                                        SET vehicle_status = 'Available'
+                                        SET vehicle_status = 'Parking'
                                         WHERE ids = :vehicle_id
                                     ";
                                 
@@ -2452,12 +2452,12 @@ class VehiclesContractListController
                                 'vehicle_id'     => $this->vehicle_ids,
                                 'action_type'    => 'Return',
                                 'old_status'     => $oldStatus,
-                                'new_status'     => 'Available',
+                                'new_status'     => 'Parking',
                                 'reference_type' => 'Agreement',
                                 'reference_id'   => $this->agreementid,
                                 'reference_no'   => $this->agreement_no ?? null,
                                 'location_from'  => 'Customer',
-                                'location_to'    => 'Available Fleet',
+                                'location_to'    => 'Main Parking',
                                 'staff_id'       => null,
                                 'customer_id'    => $this->customer_code ?? null,
                                 'garage_id'      => null,

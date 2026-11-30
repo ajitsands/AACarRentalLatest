@@ -2,8 +2,8 @@
                   <!-- First column-->
                   <div class="col-12 col-lg-8">
                        <div class="mb-3 mt-0">
-                          <h5 class="card-title mb-0" style="color: #1b3d94;">Model Pricing Details</h5>
-                          <small class="text-muted">Select a vehicle model on the right to set Hourly, Daily, Weekly, and Monthly rates</small>
+                          <h5 class="card-title mb-0" style="color: var(--brand-primary, #9b1838);">Model Pricing Details</h5>
+                          <small class="text-muted">Select a vehicle model on the right to set Hourly, Daily, Weekly, and Monthly rates (Without Driver &amp; With Driver)</small>
                         </div>
                       
                       <div class="row g-3 mb-4">
@@ -13,16 +13,17 @@
                                 <button class="btn btn-primary d-none" type="button" id="addpriceMasterBtn" data-permission="vehicle_config_manage" style="display: none !important;">+ Add Pricing Master</button>
                             
                                 <table class="table table-bordered align-middle" id="pricingTable">
-                                     <thead class="table-light">
+                                     <thead>
                                          <tr>
-                                             <th style="width:65%;">Rate Type</th>
-                                             <th class="text-end" style="width:35%;">Amount (<?= defined('SYS_CURRENCY_CODE') ? SYS_CURRENCY_CODE : 'BHD' ?>)</th>
+                                             <th style="width:40%;">Rate Type</th>
+                                             <th class="text-end" style="width:30%;">Without Driver (<?= defined('SYS_CURRENCY_CODE') ? SYS_CURRENCY_CODE : 'BHD' ?>)</th>
+                                             <th class="text-end" style="width:30%;">With Driver (<?= defined('SYS_CURRENCY_CODE') ? SYS_CURRENCY_CODE : 'BHD' ?>)</th>
                                          </tr>
                                      </thead>
                             
                                     <tbody>
                                         <tr>
-                                            <td colspan="2" class="text-center text-muted py-4">Select a vehicle model from the list to configure pricing.</td>
+                                            <td colspan="3" class="text-center text-muted py-4">Select a vehicle model from the list to configure pricing.</td>
                                         </tr>
                                     </tbody>
                                 </table>

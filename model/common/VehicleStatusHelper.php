@@ -8,7 +8,7 @@ class VehicleStatusHelper
     private static function getPdo()
     {
         $host = $_ENV['DB_HOST'] ?? (defined('DB_HOST') ? DB_HOST : '127.0.0.1');
-        $db   = $_ENV['DB_NAME'] ?? (defined('DB_NAME') ? DB_NAME : 'db_fastlink_carrental');
+        $db   = $_ENV['DB_NAME'] ?? (defined('DB_NAME') ? DB_NAME : 'db_aa_carrental');
         $user = $_ENV['DB_USER'] ?? (defined('DB_USER') ? DB_USER : 'root');
         $pass = $_ENV['DB_PASS'] ?? (defined('DB_PASS') ? DB_PASS : '');
         $pdo = new PDO("mysql:host=$host;dbname=$db;charset=utf8mb4", $user, $pass, [
@@ -201,5 +201,38 @@ class VehicleStatusHelper
             return "background-color: {$bg} !important; color: {$fg} !important;";
         }
         return '';
+    }
+
+    public static function normalizeContractKey($status)
+    {
+        $k = strtolower(preg_replace('/\s+/', '', (string)$status));
+        if ($k === 'return') return 'returned';
+        if ($k === 'extend') return 'extended';
+        if ($k === 'cancel' || $k === 'canceled') return 'cancelled';
+        if ($k === 'replace') return 'replaced';
+        if ($k === 'hold') return 'onhold';
+        if ($k === 'rent' || $k === 'rented' || $k === 'onrent') return 'rentout';
+        return $k;
+    }
+
+    public static function getContractBadgeStyle($status)
+    {
+        $map = self::getContractStatusColorMap();
+        $key = self::normalizeContractKey($status);
+        if (isset($map[$key])) {
+            $bg = htmlspecialchars($map[$key]['badge_color'], ENT_QUOTES, 'UTF-8');
+            $fg = htmlspecialchars($map[$key]['text_color'], ENT_QUOTES, 'UTF-8');
+            return "background-color: {$bg} !important; color: {$fg} !important;";
+        }
+        return '';
+    }
+
+    public static function getAnyStatusBadgeStyle($status)
+    {
+        $style = self::getBadgeStyle($status);
+        if ($style !== '') {
+            return $style;
+        }
+        return self::getContractBadgeStyle($status);
     }
 }

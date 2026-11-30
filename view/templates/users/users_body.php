@@ -37,7 +37,7 @@
     #userTable.dataTable.table-striped tbody tr.selected:hover > *,
     #userTable.dataTable.table-striped > tbody > tr:nth-of-type(odd).selected,
     #userTable.dataTable.table-striped > tbody > tr:nth-of-type(odd).selected > * {
-        background-color: #2b54b8 !important;
+        background-color: var(--brand-primary, #9b1838) !important;
         color: #ffffff !important;
         box-shadow: none !important;
         outline: none !important;
@@ -48,7 +48,7 @@
     #userTable tbody tr:not(.selected):hover > th,
     #userTable.dataTable tbody tr:not(.selected):hover > *,
     #userTable.dataTable.table-hover tbody tr:not(.selected):hover > * {
-        background-color: rgba(43, 84, 184, 0.15) !important;
+        background-color: var(--brand-tint, rgba(155, 24, 56, 0.10)) !important;
         color: inherit !important;
     }
 

@@ -1,3 +1,7 @@
+<?php
+$isSingleCompany = isset($companies) && count($companies) === 1;
+?>
+
 <div class="container-fluid flex-grow-1 container-p-y">
     <form id="cashmemoForm">
         <input type="hidden" id="cashmemo_id" name="cashmemo_id">
@@ -12,17 +16,19 @@
         <input type="hidden" id="cashmemo_hidvehicle_model_id" name="cashmemo_hidvehicle_model_id">
         <input type="hidden" id="cm_generated_receipt_no">
 
-        <div class="card shadow-sm border-0">
-            <div class="card-header border-bottom py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <!-- Card 1: Company, Customer & Receipt Information -->
+        <div class="card mb-4">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div class="d-flex align-items-center gap-2">
-                    <h5 class="mb-0 fw-bold" style="color: #1b3d94;">
+                    <h5 class="card-title mb-0">
                         <i class="ri-receipt-line me-1"></i> Cash Memo / Receipt
                     </h5>
+                    <span id="cmCompanyBadgeSlot"></span>
                     <span class="badge bg-label-primary" id="cashmemoNumber"></span>
                 </div>
-                <div class="d-flex gap-2">
-                    <button type="button" class="btn btn-sm btn-warning" id="opencashmemo">
-                        <i class="ri-list-check-2 me-1"></i> Receipt List
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="opencashmemo">
+                        <i class="ri-file-list-3-line me-1"></i> Receipt List
                     </button>
                     <button type="button" class="btn btn-sm btn-outline-secondary" id="btnNewReceiptTop">
                         <i class="ri-add-line me-1"></i> New Receipt
@@ -30,7 +36,7 @@
                 </div>
             </div>
 
-            <div class="card-body p-3">
+            <div class="card-body">
                 <!-- Success / Print Banner -->
                 <div id="cm_success_banner" class="alert alert-success d-none align-items-center justify-content-between flex-wrap gap-2 mb-3">
                     <div>
@@ -47,98 +53,181 @@
                     </div>
                 </div>
 
-                <!-- Customer & Agreement Selection -->
+                <!-- Top Row: Company, Customer, Agreement -->
                 <div class="row g-3 mb-3">
-                    <div class="col-md-3">
-                        <label class="form-label form-label-sm fw-semibold mb-1" for="company_id">Company <span class="text-danger">*</span></label>
-                        <select class="form-select form-select-sm" id="company_id" name="company_id" required>
-                            <?php if (count($companies) !== 1): ?>
-                                <option value="">Select Company</option>
-                            <?php endif; ?>
-                            <?php foreach ($companies as $c): ?>
-                                <option value="<?php echo htmlspecialchars($c['ids']); ?>" data-code="<?php echo htmlspecialchars($c['company_code']); ?>" data-name="<?php echo htmlspecialchars($c['company_name']); ?>"
-                                    <?php echo count($companies) === 1 ? 'selected' : ''; ?>>
-                                    <?php echo htmlspecialchars($c['company_name']); ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
+                    <div class="col-12 col-md-6 col-xl-3">
+                        <div class="form-floating form-floating-outline">
+                            <select class="form-select" id="company_id" name="company_id" <?= $isSingleCompany ? 'readonly' : '' ?> required>
+                                <?php if (!$isSingleCompany): ?>
+                                    <option value="">Select Company...</option>
+                                <?php endif; ?>
+                                <?php foreach ($companies as $c): ?>
+                                    <option value="<?php echo htmlspecialchars($c['ids']); ?>"
+                                            data-code="<?php echo htmlspecialchars($c['company_code']); ?>"
+                                            data-name="<?php echo htmlspecialchars($c['company_name']); ?>"
+                                            data-badge-bg="<?php echo htmlspecialchars($c['badge_bg_color'] ?? ''); ?>"
+                                            data-badge-text="<?php echo htmlspecialchars($c['badge_text_color'] ?? ''); ?>"
+                                        <?php echo count($companies) === 1 ? 'selected' : ''; ?>>
+                                        <?php echo htmlspecialchars($c['company_name']); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                            <label for="company_id">Company <span class="text-danger">*</span></label>
+                        </div>
                     </div>
 
-                    <div class="col-md-5">
-                        <label class="form-label form-label-sm fw-semibold mb-1">Search Customer (Name / Mobile / CPR) <span class="text-danger">*</span></label>
-                        <div class="d-flex align-items-center gap-2">
-                            <div class="flex-grow-1">
-                                <select id="selectCustomerFromSelect2" name="customer_name" class="select2 form-select form-select-sm" data-allow-clear="true" style="width:100%"></select>
+                    <div class="col-12 col-md-6 col-xl-5">
+                        <div class="d-flex align-items-stretch gap-2">
+                            <div class="form-floating form-floating-outline flex-grow-1">
+                                <select id="selectCustomerFromSelect2" name="customer_name" class="select2 form-select" data-allow-clear="true" style="width:100%"></select>
+                                <label for="selectCustomerFromSelect2">Search Customer (Name / Mobile / CPR) <span class="text-danger">*</span></label>
                             </div>
-                            <a href="javascript:void(0)" class="text-danger viewCustomerLedgerBtn" title="View Customer Ledger">
+                            <a href="javascript:void(0)" class="btn btn-outline-primary d-flex align-items-center justify-content-center viewCustomerLedgerBtn" title="View Customer Ledger">
                                 <i class="ri-book-2-line fs-5"></i>
                             </a>
                         </div>
                     </div>
 
-                    <div class="col-md-4">
-                        <label class="form-label form-label-sm fw-semibold mb-1" for="cashmemo_selagreement">Select Agreement <span class="text-danger">*</span></label>
-                        <div class="d-flex align-items-center gap-2">
-                            <div class="flex-grow-1">
-                                <select id="cashmemo_selagreement" name="cashmemo_selagreement" class="form-select form-select-sm select2" style="width:100%">
+                    <div class="col-12 col-md-6 col-xl-4">
+                        <div class="d-flex align-items-stretch gap-2">
+                            <div class="form-floating form-floating-outline flex-grow-1">
+                                <select id="cashmemo_selagreement" name="cashmemo_selagreement" class="form-select select2" style="width:100%">
                                     <option value="">Select Agreement</option>
                                 </select>
+                                <label for="cashmemo_selagreement">Select Agreement <span class="text-danger">*</span></label>
                             </div>
-                            <a href="javascript:void(0)" class="text-danger viewContractLedgerBtn" title="View Contract Ledger">
+                            <a href="javascript:void(0)" class="btn btn-outline-primary d-flex align-items-center justify-content-center viewContractLedgerBtn" title="View Contract Ledger">
                                 <i class="ri-book-2-line fs-5"></i>
                             </a>
                         </div>
                     </div>
                 </div>
 
-                <!-- Customer & Vehicle Details Strip -->
-                <div class="row g-2 mb-3 p-2 rounded border bg-light-subtle">
-                    <div class="col-md-2">
-                        <label class="form-label form-label-sm mb-1 text-muted">Telephone</label>
-                        <input class="form-control form-control-sm" id="customer_phone" name="customer_phone" type="text" placeholder="Telephone">
+                <!-- Customer & Vehicle Details Split -->
+                <div class="row g-3">
+                    <div class="col-12 col-lg-8">
+                        <div class="p-3 rounded h-100" style="background: var(--brand-tint, #fcf1f4); border: 1px solid var(--brand-border-subtle, #e8b8c8);">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-2">
+                                <span class="small fw-bold text-uppercase" style="color: var(--brand-primary, #9b1838);">
+                                    <i class="ri-contacts-book-line me-1"></i> Customer &amp; Vehicle Details
+                                </span>
+                                <div id="cmCustomerMetaBadges" class="d-flex flex-wrap gap-1"></div>
+                            </div>
+                            <div class="row g-2">
+                                <div class="col-6 col-md-3">
+                                    <div class="form-floating form-floating-outline">
+                                        <input class="form-control form-control-sm bg-white" id="customer_type_display" type="text" placeholder="Customer Type" readonly>
+                                        <label for="customer_type_display">Customer Type</label>
+                                    </div>
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <div class="form-floating form-floating-outline">
+                                        <input class="form-control form-control-sm bg-white" id="customer_account_display" type="text" placeholder="Account Name" readonly>
+                                        <label for="customer_account_display">Customer Account</label>
+                                    </div>
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <div class="form-floating form-floating-outline">
+                                        <input class="form-control form-control-sm bg-white" id="customer_phone" name="customer_phone" type="text" placeholder="Telephone">
+                                        <label for="customer_phone">Telephone</label>
+                                    </div>
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <div class="form-floating form-floating-outline">
+                                        <input class="form-control form-control-sm bg-white" id="customer_cpr_cr" name="customer_cpr_cr" type="text" placeholder="CPR/CR">
+                                        <label for="customer_cpr_cr">CPR / CR</label>
+                                    </div>
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <div class="form-floating form-floating-outline">
+                                        <input class="form-control form-control-sm bg-white" id="customer_email" name="customer_email" type="email" placeholder="Email">
+                                        <label for="customer_email">Email</label>
+                                    </div>
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <div class="form-floating form-floating-outline">
+                                        <input class="form-control form-control-sm bg-white" id="cashmemo_car_no" name="cashmemo_car_no" type="text" placeholder="Vehicle No">
+                                        <label for="cashmemo_car_no">Vehicle No</label>
+                                    </div>
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <div class="form-floating form-floating-outline">
+                                        <input class="form-control form-control-sm bg-white" id="cashmemo_car_type" name="cashmemo_car_type" type="text" placeholder="Car Model">
+                                        <label for="cashmemo_car_type">Type of Car</label>
+                                    </div>
+                                </div>
+                                <div class="col-6 col-md-3">
+                                    <div class="form-floating form-floating-outline">
+                                        <input class="form-control form-control-sm bg-white" id="cashmemo_color" name="cashmemo_color" type="text" placeholder="Color">
+                                        <label for="cashmemo_color">Color</label>
+                                    </div>
+                                </div>
+                                <div class="col-12">
+                                    <div class="form-floating form-floating-outline">
+                                        <input class="form-control form-control-sm bg-white" id="customer_address" name="customer_address" type="text" placeholder="Customer Address">
+                                        <label for="customer_address">Address</label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
-                    <div class="col-md-2">
-                        <label class="form-label form-label-sm mb-1 text-muted">CPR / CR</label>
-                        <input class="form-control form-control-sm" id="customer_cpr_cr" name="customer_cpr_cr" type="text" placeholder="CPR/CR">
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label form-label-sm mb-1 text-muted">Email</label>
-                        <input class="form-control form-control-sm" id="customer_email" name="customer_email" type="email" placeholder="Email">
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label form-label-sm mb-1 text-muted">Vehicle No</label>
-                        <input class="form-control form-control-sm" id="cashmemo_car_no" name="cashmemo_car_no" type="text" placeholder="Vehicle No">
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label form-label-sm mb-1 text-muted">Type of Car</label>
-                        <input class="form-control form-control-sm" id="cashmemo_car_type" name="cashmemo_car_type" type="text" placeholder="Car Model">
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label form-label-sm mb-1 text-muted">Color</label>
-                        <input class="form-control form-control-sm" id="cashmemo_color" name="cashmemo_color" type="text" placeholder="Color">
-                    </div>
-                    <div class="col-md-12">
-                        <label class="form-label form-label-sm mb-1 text-muted">Address</label>
-                        <input class="form-control form-control-sm" id="customer_address" name="customer_address" type="text" placeholder="Customer Address">
+
+                    <div class="col-12 col-lg-4">
+                        <div class="p-3 rounded h-100 d-flex flex-column justify-content-between" style="border: 1px solid var(--brand-border-subtle, #e8b8c8); background: #ffffff;">
+                            <div>
+                                <div class="small fw-bold text-uppercase mb-2" style="color: var(--brand-primary, #9b1838);">
+                                    <i class="ri-file-text-line me-1"></i> Receipt References &amp; Balance
+                                </div>
+                                <div class="row g-2">
+                                    <div class="col-6">
+                                        <div class="form-floating form-floating-outline">
+                                            <input type="text" id="cm_receipt_no_display" class="form-control form-control-sm bg-light fw-bold text-primary" value="Auto (Sequential)" readonly>
+                                            <label for="cm_receipt_no_display">Receipt No.</label>
+                                        </div>
+                                    </div>
+                                    <div class="col-6">
+                                        <div class="form-floating form-floating-outline">
+                                            <input type="date" id="cashmemo_date" name="cashmemo_date" class="form-control form-control-sm" value="<?php echo date('Y-m-d'); ?>">
+                                            <label for="cashmemo_date">Receipt Date <span class="text-danger">*</span></label>
+                                        </div>
+                                    </div>
+                                    <div class="col-6">
+                                        <div class="form-floating form-floating-outline">
+                                            <input type="text" id="cm_paid_advance" class="form-control form-control-sm bg-light fw-semibold text-success text-end" value="0.000" readonly>
+                                            <label for="cm_paid_advance">Paid (Advance)</label>
+                                        </div>
+                                    </div>
+                                    <div class="col-6">
+                                        <div class="form-floating form-floating-outline">
+                                            <input type="text" id="cm_balance_due" class="form-control form-control-sm bg-light fw-bold text-danger text-end" value="0.000" readonly>
+                                            <label for="cm_balance_due">Balance Due</label>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="small text-muted mt-2 pt-2 border-top">
+                                <i class="ri-information-line me-1"></i> Select a company, customer &amp; agreement, then enter payment details below.
+                            </div>
+                        </div>
                     </div>
                 </div>
+            </div>
+        </div>
 
-                <!-- Receipt Collection Form (Matching Contract List Receipt Tab) -->
-                <div class="p-3 rounded border mb-2" style="background-color: #f4f7ff; border-color: #cfe0ff !important;">
-                    <div class="row g-2">
-                        <div class="col-md-6">
-                            <label class="form-label form-label-sm mb-1 fw-semibold">Receipt No.</label>
-                            <input type="text" id="cm_receipt_no_display" class="form-control form-control-sm bg-white fw-bold text-primary" value="Auto (Sequential)" readonly>
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label form-label-sm mb-1 fw-semibold" for="cashmemo_date">Receipt Date <span class="text-danger">*</span></label>
-                            <input type="date" id="cashmemo_date" name="cashmemo_date" class="form-control form-control-sm" value="<?php echo date('Y-m-d'); ?>">
-                        </div>
-
-                        <div class="col-md-3">
+        <!-- Card 2: Payment & Settlement Details -->
+        <div class="card mb-4">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h5 class="card-title mb-0">
+                    <i class="ri-money-dollar-circle-line me-1"></i> Payment &amp; Settlement Details
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="p-3 rounded" style="background: var(--brand-tint, #fcf1f4); border: 1px solid var(--brand-border-subtle, #e8b8c8);">
+                    <div class="row g-3">
+                        <div class="col-12 col-md-3">
                             <label class="form-label form-label-sm mb-1 fw-semibold" for="cm_payment_type">Payment Type</label>
                             <div class="input-group input-group-sm">
-                                <select id="cm_payment_type" class="form-select form-select-sm">
+                                <select id="cm_payment_type" class="form-select form-select-sm bg-white">
                                     <option value="RENT">RENT</option>
                                     <option value="FULL SETTLEMENT" selected>FULL SETTLEMENT</option>
                                     <option value="OVERDUE CHARGES">OVERDUE CHARGES</option>
@@ -151,9 +240,9 @@
                                 </button>
                             </div>
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-12 col-md-3">
                             <label class="form-label form-label-sm mb-1 fw-semibold" for="cash_memo_payment_method">Payment Mode</label>
-                            <select id="cash_memo_payment_method" class="form-select form-select-sm">
+                            <select id="cash_memo_payment_method" class="form-select form-select-sm bg-white">
                                 <option value="Cash" selected>CASH</option>
                                 <option value="Card">CARD</option>
                                 <option value="Bank Transfer">BANK TRANSFER</option>
@@ -161,43 +250,34 @@
                                 <option value="Cheque">CHEQUE</option>
                             </select>
                         </div>
-                        <div class="col-md-3">
-                            <label class="form-label form-label-sm mb-1 fw-semibold">Paid (Advance)</label>
-                            <input type="text" id="cm_paid_advance" class="form-control form-control-sm bg-white fw-semibold text-success text-end" value="0.000" readonly>
-                        </div>
-                        <div class="col-md-3">
-                            <label class="form-label form-label-sm mb-1 fw-semibold">Balance Due</label>
-                            <input type="text" id="cm_balance_due" class="form-control form-control-sm bg-white fw-bold text-danger text-end" value="0.000" readonly>
-                        </div>
-
-                        <div class="col-md-3">
+                        <div class="col-6 col-md-3">
                             <label class="form-label form-label-sm mb-1 fw-semibold" for="cm_amount">Amount <span class="text-danger">*</span></label>
                             <input type="number" step="0.001" min="0" id="cm_amount" class="form-control form-control-sm fw-bold text-end" value="0.000" style="background-color: #e6f2ff; border-color: #60a5fa;">
                         </div>
-                        <div class="col-md-3">
+                        <div class="col-6 col-md-3">
                             <label class="form-label form-label-sm mb-1 fw-semibold" for="cm_tax_amount">Tax Amount (Incl./Extra)</label>
                             <input type="number" step="0.001" min="0" id="cm_tax_amount" class="form-control form-control-sm fw-bold text-end" value="0.000" style="background-color: #e6f9ed; border-color: #4ade80;">
                         </div>
-                        <div class="col-md-6">
+
+                        <div class="col-12 col-md-6">
                             <label class="form-label form-label-sm mb-1 fw-semibold" for="cashmemo_notes">Note / Remarks</label>
-                            <input type="text" id="cashmemo_notes" name="cashmemo_notes" class="form-control form-control-sm" placeholder="Receipt remarks...">
+                            <input type="text" id="cashmemo_notes" name="cashmemo_notes" class="form-control form-control-sm bg-white" placeholder="Receipt remarks...">
                         </div>
-
-                        <div class="col-md-6 cm-cheque-field d-none">
+                        <div class="col-6 col-md-3 cm-cheque-field d-none">
                             <label class="form-label form-label-sm mb-1 fw-semibold" for="cash_memo_cheque_ref_no">Cheque / Ref No.</label>
-                            <input type="text" id="cash_memo_cheque_ref_no" name="cash_memo_cheque_ref_no" class="form-control form-control-sm" placeholder="Cheque / Ref No.">
+                            <input type="text" id="cash_memo_cheque_ref_no" name="cash_memo_cheque_ref_no" class="form-control form-control-sm bg-white" placeholder="Cheque / Ref No.">
                         </div>
-                        <div class="col-md-6 cm-cheque-field d-none">
+                        <div class="col-6 col-md-3 cm-cheque-field d-none">
                             <label class="form-label form-label-sm mb-1 fw-semibold" for="cash_memo_cheque_date">Cheque Date</label>
-                            <input type="date" id="cash_memo_cheque_date" name="cash_memo_cheque_date" class="form-control form-control-sm">
+                            <input type="date" id="cash_memo_cheque_date" name="cash_memo_cheque_date" class="form-control form-control-sm bg-white">
                         </div>
                     </div>
+                </div>
 
-                    <div class="d-flex justify-content-end gap-2 mt-3 pt-2 border-top">
-                        <button type="submit" name="save_type" value="final" id="btn_save_cashmemo" class="btn btn-primary btn-sm px-4">
-                            <i class="ri-check-double-line me-1"></i> Generate Receipt
-                        </button>
-                    </div>
+                <div class="d-flex flex-wrap justify-content-end gap-2 mt-3 pt-3 border-top">
+                    <button type="submit" name="save_type" value="final" id="btn_save_cashmemo" class="btn btn-primary px-4">
+                        <i class="ri-check-double-line me-1"></i> Generate Receipt
+                    </button>
                 </div>
             </div>
         </div>

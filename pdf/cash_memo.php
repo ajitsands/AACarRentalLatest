@@ -183,85 +183,123 @@ if (!is_array($items)) {
     $items = [];
 }
 
+require_once __DIR__ . '/print_settings_helper.php';
+$printSettings = getPrintSettings($mysqli ?? null, $data['company_id'] ?? null);
+$accentRgb     = $printSettings['accent_rgb'] ?? [27, 61, 148];
+$printAccent   = $printSettings['accent_color'] ?? '#1b3d94';
+
 // Initialize TCPDF
 class AA_CashMemo_PDF extends TCPDF {
-    // Overriding Header and Footer to keep the layout pixel perfect and custom
-     public $company_signature = '';
-    public $customer_signature = '';
-    public $footer_settings = [];
+    public $printSettings = [];
 
-    public function Header() {}
-    public function Footer() {
-        $ps = $this->footer_settings;
-        $showFooter = !isset($ps['show_footer']) || !empty($ps['show_footer']);
-        $hex = ltrim((string)($ps['accent_color'] ?? '#1b3d94'), '#');
-        $r = 27; $g = 61; $b = 148;
-        if (strlen($hex) === 6 && ctype_xdigit($hex)) {
-            $r = hexdec(substr($hex, 0, 2));
-            $g = hexdec(substr($hex, 2, 2));
-            $b = hexdec(substr($hex, 4, 2));
+    public function Header()
+    {
+        $ps        = $this->printSettings;
+        $accentRgb = $ps['accent_rgb'] ?? [27, 61, 148];
+
+        $logo_file = $ps['logo_abs_path'] ?? '';
+        if (!empty($ps['show_logo']) && $logo_file !== '' && file_exists($logo_file) && @getimagesize($logo_file) !== false) {
+            $logoMaxW = max(24, min(68, ((int)($ps['logo_width'] ?? 150)) * 0.34));
+            $this->Image($logo_file, 10, 5, $logoMaxW, 18, '', '', 'T', true, 300, '', false, false, 0, 'LT', false, false);
         }
 
-        $this->SetY(-24);
-        $y = $this->GetY();
-        $this->SetDrawColor(203, 213, 225);
-        $this->SetLineWidth(0.3);
-        $this->Line(10, $y, 200, $y);
+        $rightX = 68;
+        $rightW = 132;
 
-        if ($showFooter) {
-            $footerText = (string)($ps['footer_text'] ?? '');
-            $footerNote = (string)($ps['footer_note'] ?? '');
-            if ($footerText !== '') {
-                $this->SetXY(10, $y + 2.5);
-                $this->SetFont('dejavusans', 'B', 8.5);
-                $this->SetTextColor($r, $g, $b);
-                $this->Cell(190, 4.5, $footerText, 0, 2, 'C');
-            }
-            if ($footerNote !== '') {
-                $this->SetX(10);
-                $this->SetFont('dejavusans', '', 7.5);
-                $this->SetTextColor(100, 116, 139);
-                $this->Cell(190, 4, $footerNote, 0, 0, 'C');
-            }
+        $this->SetTextColor($accentRgb[0], $accentRgb[1], $accentRgb[2]);
+        $this->SetFont('dejavusans', 'B', 12.5);
+        $this->SetXY($rightX, 4.5);
+        $this->MultiCell($rightW, 5, strtoupper($ps['company_name'] ?? 'COMPANY'), 0, 'R', false, 1);
+
+        if (!empty($ps['company_name_ar'])) {
+            $this->SetFont('dejavusans', 'B', 9);
+            $this->SetX($rightX);
+            $this->MultiCell($rightW, 4, $ps['company_name_ar'], 0, 'R', false, 1);
         }
 
-        $this->SetY(-9);
-        $this->SetFont('dejavusans', '', 7.5);
-        $this->SetTextColor(100, 116, 139);
-        $this->Cell(0, 4, 'Page ' . $this->getAliasNumPage() . ' of ' . $this->getAliasNbPages(), 0, 0, 'R');
+        $this->SetTextColor(75, 80, 90);
+        $this->SetFont('helvetica', '', 7.8);
+
+        if (!empty($ps['header_subtitle'])) {
+            $this->SetX($rightX);
+            $this->MultiCell($rightW, 3.6, $ps['header_subtitle'], 0, 'R', false, 1);
+        }
+        if (!empty($ps['header_address'])) {
+            $this->SetX($rightX);
+            $this->MultiCell($rightW, 3.6, $ps['header_address'], 0, 'R', false, 1);
+        }
+        $contactParts = array_filter([
+            !empty($ps['header_phone']) ? 'Tel: ' . $ps['header_phone'] : '',
+            $ps['header_email'] ?? '',
+            $ps['header_website'] ?? '',
+        ]);
+        if (!empty($contactParts)) {
+            $this->SetX($rightX);
+            $this->MultiCell($rightW, 3.5, implode(' | ', $contactParts), 0, 'R', false, 1);
+        }
+
+        $lineY = max(27, $this->GetY() + 1);
+        $this->SetDrawColor($accentRgb[0], $accentRgb[1], $accentRgb[2]);
+        $this->SetLineWidth(0.5);
+        $this->Line(10, $lineY, $this->getPageWidth() - 10, $lineY);
+        $this->SetDrawColor(0, 0, 0);
+        $this->SetLineWidth(0.2);
     }
 
-  
+    public function Footer()
+    {
+        $ps        = $this->printSettings;
+        $accentRgb = $ps['accent_rgb'] ?? [27, 61, 148];
+        $page_w    = $this->getPageWidth();
+
+        if (!isset($ps['show_footer']) || !empty($ps['show_footer'])) {
+            $this->SetY(-21);
+            $this->SetDrawColor($accentRgb[0], $accentRgb[1], $accentRgb[2]);
+            $this->SetLineWidth(0.35);
+            $this->Line(12, $this->GetY(), $page_w - 12, $this->GetY());
+            $this->SetDrawColor(0, 0, 0);
+            $this->SetLineWidth(0.2);
+            $this->Ln(1.2);
+
+            if (!empty($ps['footer_text'])) {
+                $this->SetTextColor($accentRgb[0], $accentRgb[1], $accentRgb[2]);
+                $this->SetFont('dejavusans', 'B', 7.5);
+                $this->Cell(0, 3.8, $ps['footer_text'], 0, 1, 'C');
+            }
+            if (!empty($ps['footer_text_ar'])) {
+                $this->SetTextColor($accentRgb[0], $accentRgb[1], $accentRgb[2]);
+                $this->SetFont('dejavusans', '', 7.5);
+                $this->Cell(0, 3.8, $ps['footer_text_ar'], 0, 1, 'C');
+            }
+            if (!empty($ps['footer_note'])) {
+                $this->SetTextColor(115, 120, 130);
+                $this->SetFont('helvetica', 'I', 7);
+                $this->Cell(0, 3.5, $ps['footer_note'], 0, 1, 'C');
+            }
+        }
+
+        $this->SetY(-8);
+        $this->SetFont('helvetica', '', 7.5);
+        $this->SetTextColor(110, 115, 125);
+        $this->Cell(0, 4.5, 'Page ' . $this->getAliasNumPage() . ' of ' . $this->getAliasNbPages(), 0, 0, 'C');
+    }
 }
 
 $pdf = new AA_CashMemo_PDF('P', PDF_UNIT, PDF_PAGE_FORMAT, true, 'UTF-8', false);
+$pdf->printSettings = $printSettings;
 $pdf->SetCreator(PDF_CREATOR);
 $pdf->SetTitle('Cash Memo ' . $data['cashmemo_no']);
 
-// Set very narrow margins to match physical layout
-$pdf->SetMargins(10, 10, 10);
-$pdf->SetAutoPageBreak(TRUE, 10);
+$pdf->SetMargins(10, 31, 10);
+$pdf->SetHeaderMargin(4);
+$pdf->SetFooterMargin(20);
+$pdf->SetAutoPageBreak(TRUE, 22);
 $pdf->AddPage();
 
 // Set font to DejaVuSans for dual English/Arabic support
 $pdf->SetFont('dejavusans', '', 8);
 $pdf->setCellPaddings(0, 0, 0, 0);
 
-// Prepare Logo & Print Settings Data
-require_once __DIR__ . '/print_settings_helper.php';
-$printSettings = getPrintSettings($mysqli ?? null, $data['company_id'] ?? null);
-$pdf->footer_settings = $printSettings;
-$logo_base64 = !empty($printSettings['show_logo']) ? ($printSettings['logo_base64'] ?? '') : '';
-$logo_width = (int)($printSettings['logo_width'] ?? 150);
-$printAccent = $printSettings['accent_color'] ?? '#1b3d94';
-if (!empty($data['company_signature'])) {
-
-   $pdf->company_signature = ltrim($data['company_signature'] ?? '', '/');
-}
-if (!empty($data['customer_signature'])) {
- $pdf->customer_signature = ltrim($data['customer_signature'] ?? '', '/');
-    
-}
 $amountWords = bhdAmountToWords($data['grand_total'] ?? 0);
 $amtVal = (float)($data['subtotal'] ?? $data['allItemSubtotal'] ?? $data['grand_total'] ?? 0);
 $vatVal = (float)($data['vat_total'] ?? 0);
@@ -282,28 +320,10 @@ $html = '
     .text-right { text-align: right; }
     .text-left { text-align: left; }
     .bold { font-weight: bold; }
-    .dot-line { border-bottom: 1px dotted #444444; }
-    .solid-line { border-bottom: 1px solid #222222; }
-    .box-cell { border: 1px solid #333333; padding: 5px; }
+    .dot-line { border-bottom: 1px dotted #64748b; }
+    .solid-line { border-bottom: 1px solid #334155; }
+    .box-cell { border: 1px solid #cbd5e1; padding: 5px; background-color: #f8fafc; }
 </style>
-
-<!-- MAIN HEADER -->
-<table cellpadding="1" border="0" width="100%" style="border-bottom: 2px solid ' . $printAccent . '; padding-bottom: 6px;">
-    <tr>
-        <td width="55%" style="vertical-align: middle;">
-            ' . (!empty($logo_base64) ? '<img src="@' . $logo_base64 . '" width="' . $logo_width . '">' : '<b style="font-size: 15pt; color:' . $printAccent . ';">' . htmlspecialchars($companyLabel) . '</b>') . '
-        </td>
-        <td width="45%" align="right" style="vertical-align: top; font-size: 8pt; line-height: 1.35; color:#444444;">
-            <b style="font-size: 10pt; color:' . $printAccent . ';">' . htmlspecialchars($companyLabel) . '</b><br>
-            ' . (!empty($printSettings['header_address']) ? nl2br(htmlspecialchars($printSettings['header_address'])) . '<br>' : '') . '
-            ' . (!empty($printSettings['header_phone']) ? 'Tel: ' . htmlspecialchars($printSettings['header_phone']) . '<br>' : '') . '
-            ' . (!empty($printSettings['header_email']) ? htmlspecialchars($printSettings['header_email']) . '<br>' : '') . '
-            ' . (!empty($printSettings['header_subtitle']) ? '<span class="bold" style="color:#000;">' . htmlspecialchars($printSettings['header_subtitle']) . '</span>' : '') . '
-        </td>
-    </tr>
-</table>
-
-<br>
 
 <!-- RECEIPT VOUCHER BANNER -->
 <table cellpadding="3" cellspacing="0" width="100%">
@@ -448,22 +468,46 @@ $html = '
 
 $compSigPath = !empty($data['company_signature']) ? dirname(__DIR__) . '/' . ltrim($data['company_signature'], '/') : '';
 $custSigPath = !empty($data['customer_signature']) ? dirname(__DIR__) . '/' . ltrim($data['customer_signature'], '/') : '';
-$compSigHtml = ($compSigPath !== '' && file_exists($compSigPath))
-    ? '<img src="' . htmlspecialchars($compSigPath) . '" height="32">'
-    : '<span class="bold">' . htmlspecialchars($data['company_sign_name'] ?: ($data['user_name'] ?? $companyLabel)) . '</span>';
-$custSigHtml = ($custSigPath !== '' && file_exists($custSigPath))
-    ? '<img src="' . htmlspecialchars($custSigPath) . '" height="32">'
-    : '<span class="bold">' . htmlspecialchars($data['customer_sign_name'] ?: ($data['customer_name'] ?? '')) . '</span>';
+$psSigAbs  = $printSettings['signature_abs_path'] ?? '';
+$psSealAbs = $printSettings['seal_abs_path'] ?? '';
+$hasPsSig  = (!empty($printSettings['show_signature']) && $psSigAbs !== '' && file_exists($psSigAbs) && @getimagesize($psSigAbs) !== false);
+$hasPsSeal = (!empty($printSettings['show_seal']) && $psSealAbs !== '' && file_exists($psSealAbs) && @getimagesize($psSealAbs) !== false);
+
+if ($compSigPath !== '' && file_exists($compSigPath)) {
+    $compSigHtml = '<img src="' . htmlspecialchars($compSigPath) . '" height="34">';
+} elseif ($hasPsSig) {
+    $compSigHtml = '<img src="' . htmlspecialchars($psSigAbs) . '" height="34">';
+} else {
+    $compSigHtml = '<span class="bold">' . htmlspecialchars($data['company_sign_name'] ?: ($data['user_name'] ?? $companyLabel)) . '</span>';
+}
+
+$sealHtml = $hasPsSeal ? '<img src="' . htmlspecialchars($psSealAbs) . '" height="42">' : '';
+
+if ($custSigPath !== '' && file_exists($custSigPath)) {
+    $custSigHtml = '<img src="' . htmlspecialchars($custSigPath) . '" height="34">';
+} else {
+    $custSigHtml = '<span class="bold">' . htmlspecialchars($data['customer_sign_name'] ?: ($data['customer_name'] ?? '')) . '</span>';
+}
+
+$compSignerLabel = trim((string)($data['company_sign_name'] ?: ($data['user_name'] ?? '')));
+$custSignerLabel = trim((string)($data['customer_sign_name'] ?: ($data['customer_name'] ?? '')));
 
 $html .= '
-<!-- SIGNATURES -->
+<!-- SIGNATURES & SEAL -->
 <table cellpadding="4" border="0" width="100%" style="font-size: 8.5pt;">
     <tr>
-        <td width="14%" class="bold" valign="bottom">Rent a Car</td>
-        <td width="32%" class="solid-line text-center" valign="bottom">' . $compSigHtml . '</td>
-        <td width="8%"></td>
+        <td width="13%" class="bold" valign="bottom">Rent a Car</td>
+        <td width="25%" class="solid-line text-center" valign="bottom">' . $compSigHtml . '</td>
+        <td width="16%" class="text-center" valign="bottom">' . $sealHtml . '</td>
         <td width="16%" class="bold text-right" valign="bottom">Renter Signature</td>
         <td width="30%" class="solid-line text-center" valign="bottom">' . $custSigHtml . '</td>
+    </tr>
+    <tr>
+        <td></td>
+        <td class="text-center" style="font-size: 7.2pt; color: #64748b;">' . ($compSignerLabel !== '' ? htmlspecialchars($compSignerLabel) : 'Authorized Signature') . '</td>
+        <td class="text-center" style="font-size: 7.2pt; color: #64748b;">' . ($hasPsSeal ? 'Company Seal' : '') . '</td>
+        <td></td>
+        <td class="text-center" style="font-size: 7.2pt; color: #64748b;">' . ($custSignerLabel !== '' ? htmlspecialchars($custSignerLabel) : 'Customer Signature') . '</td>
     </tr>
 </table>
 ';

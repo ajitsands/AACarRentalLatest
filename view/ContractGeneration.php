@@ -698,10 +698,13 @@ function load_booking_list(
     {
         data: null,
         render: function (d) {
+            const compBadge = (typeof window.renderCompanyBadgeHtml === 'function')
+                ? window.renderCompanyBadgeHtml(d.company_name, d.company_id, 'mt-1')
+                : `<span class="badge bg-label-primary">${d.company_name || ''}</span>`;
             return `
                 <div>
                     <strong>${d.booking_ref}</strong><br>
-                    <span class="badge bg-label-primary">${d.company_name || ''}</span>
+                    ${compBadge}
                 </div>
             `;
         }

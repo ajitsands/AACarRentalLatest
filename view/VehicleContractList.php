@@ -1059,7 +1059,9 @@ function load_contract_list(
                     return `${data || ''} ${row.company_name || ''} ${row.booking_no || 'Direct Contract'} ${row.agreement_status || ''}`;
                 }
                 const esc = (s) => $('<div>').text(s || '').html();
-                let compBadge = `<span class="badge bg-label-danger">${esc(row.company_name || '')}</span>`;
+                let compBadge = (typeof window.renderCompanyBadgeHtml === 'function')
+                    ? window.renderCompanyBadgeHtml(row.company_name, row.company_id)
+                    : `<span class="badge bg-label-danger">${esc(row.company_name || '')}</span>`;
                 let sourceText = row.booking_no ? `Booking: ${esc(row.booking_no)}` : 'Direct Contract';
                 let sourceBadge = `<span class="badge bg-label-secondary">${sourceText}</span>`;
                 let statusBadge = (typeof window.getContractStatusBadgeHtml === 'function')
@@ -6528,50 +6530,65 @@ function refreshLedger(code) {
                     { 
                         data: null, 
                         render: r => {
-                            let out = '';
-                            
-                            // Top Line: Ref / Check No and Cheque Date
-                            out += `<div class="fw-bold">
-                                ${r.ref_no || '-'}
-                                ${r.cheque_date ? `<span class="text-info fw-normal ms-2" style="font-size:11px">(${moment(r.cheque_date).format('DD-MM-YYYY')})</span>` : ''}
-                            </div>`;
+                            const agreeNo = $.trim(r.agreement_no || '');
+                            const refNo = $.trim(r.ref_no || '');
+                            const desc = $.trim(r.description || '');
+                            const esc = s => $('<div>').text(s).html();
+                            let out = '<div class="lh-sm">';
 
-                            // Bank Details
-                            if(r.bank_name) {
-                                out += `<div style="font-size:10px" class="text-primary"><i class="ri-bank-line me-1"></i>From: ${r.bank_name} ${r.account_no ? '('+r.account_no+')' : ''}</div>`;
+                            out += '<div class="d-flex flex-wrap align-items-center gap-1">';
+                            if (agreeNo) {
+                                out += `<span class="badge bg-label-primary">${esc(agreeNo)}</span>`;
                             }
-                            if(r.company_bank_name) {
-                                out += `<div style="font-size:10px" class="text-success"><i class="ri-bank-fill me-1"></i>To: ${r.company_bank_name} ${r.company_account_no ? '('+r.company_account_no+')' : ''}</div>`;
+                            if (refNo && refNo !== agreeNo) {
+                                out += `<span class="fw-semibold text-dark">${esc(refNo)}</span>`;
+                            } else if (!agreeNo) {
+                                out += `<span class="text-muted">-</span>`;
                             }
-                            
-                            // Collection Details
-                            if(r.cheque_status === 'Collected' && r.collected_at) {
-                                out += `<div style="font-size:10px" class="text-success fw-medium"><i class="ri-checkbox-circle-line me-1"></i>Collected: ${moment(r.collected_at).format('DD-MM-YYYY')}</div>`;
+                            if (r.cheque_date) {
+                                out += `<span class="badge bg-label-warning" style="font-size:10px;"><i class="ri-calendar-line me-1"></i>Chq: ${moment(r.cheque_date).format('DD-MM-YYYY')}</span>`;
+                            }
+                            let rec = $.trim(r.matched_cashmemo_no || '');
+                            if (!rec) {
+                                const fields = [r.ref_no, r.trans_type, r.description];
+                                for (let i = 0; i < fields.length; i++) {
+                                    const m = String(fields[i] || '').match(/[A-Z0-9]+\/\d{4}\/(?:CM|RC)\/\d+/i) || String(fields[i] || '').match(/\b(?:CM|RC)\/\d+\b/i);
+                                    if (m) { rec = $.trim(m[0]); break; }
+                                }
+                            }
+                            if (!rec && parseFloat(r.credit || 0) > 0 && /\/CM\/|CM\/|receipt/i.test(String(r.ref_no || '') + ' ' + String(r.trans_type || ''))) {
+                                rec = $.trim(r.ref_no || '');
+                            }
+                            if (rec) {
+                                out += `<button type="button" class="btn btn-xs btn-outline-success py-0 px-2 ms-auto btn-modal-print-receipt" data-receipt="${esc(rec)}" title="Print Receipt ${esc(rec)}"><span class="ri-printer-line me-1"></span>Print</button>`;
+                            }
+                            out += '</div>';
+
+                            if (desc) {
+                                out += `<div class="small text-body mt-1">${agreeNo ? '<strong class="text-primary">' + esc(agreeNo) + '</strong> &mdash; ' : ''}${esc(desc)}</div>`;
                             }
 
-                            // References (Quotation/Booking)
-                            if(r.quotation_no || r.booking_no || r.agreement_no) {
-                               
-                                out += `<div style="font-size:10px" class="text-muted">`;
-
-                                    if (r.agreement_no) {
-                                        out += `<div><i class="ri-links-line me-1"></i>Agreement No.: ${r.agreement_no}</div>`;
-                                    }
-                                    
-                                    if (r.booking_no) {
-                                        out += `<div><i class="ri-bookmark-line me-1"></i>Booking Ref: ${r.booking_no}</div>`;
-                                    }
-                                    
-                                    if (r.quotation_no) {
-                                        out += `<div><i class="ri-file-list-line me-1"></i>Qtn Ref No: ${r.quotation_no}</div>`;
-                                    }
-                                    if (r.description) {
-                                        out += `<div><i class="ri-file-list-line me-1"></i>Des: ${r.description}</div>`;
-                                    }
-                                    
-                                    out += `</div>`;
+                            let meta = [];
+                            if (r.bank_name) {
+                                meta.push(`<span class="text-primary"><i class="ri-bank-line me-1"></i>From: ${esc(r.bank_name)}${r.account_no ? ' (' + esc(r.account_no) + ')' : ''}</span>`);
                             }
-                            
+                            if (r.company_bank_name) {
+                                meta.push(`<span class="text-success"><i class="ri-bank-fill me-1"></i>To: ${esc(r.company_bank_name)}${r.company_account_no ? ' (' + esc(r.company_account_no) + ')' : ''}</span>`);
+                            }
+                            if (r.cheque_status === 'Collected' && r.collected_at) {
+                                meta.push(`<span class="text-success fw-medium"><i class="ri-checkbox-circle-line me-1"></i>Collected: ${moment(r.collected_at).format('DD-MM-YYYY')}</span>`);
+                            }
+                            if (r.booking_no) {
+                                meta.push(`<span><i class="ri-bookmark-line me-1"></i>Bkg: ${esc(r.booking_no)}</span>`);
+                            }
+                            if (r.quotation_no) {
+                                meta.push(`<span><i class="ri-file-list-line me-1"></i>Qtn: ${esc(r.quotation_no)}</span>`);
+                            }
+                            if (meta.length) {
+                                out += `<div class="d-flex flex-wrap gap-2 text-muted mt-1" style="font-size:11px;">${meta.join('')}</div>`;
+                            }
+
+                            out += '</div>';
                             return out;
                         }
                     },
@@ -6581,34 +6598,6 @@ function refreshLedger(code) {
                         data: 'running_balance', 
                         className: 'text-end fw-bold', 
                         render: v => `<span class="${v >= 0 ? 'text-primary' : 'text-danger'}">${v.toFixed(3)}</span>`
-                    },
-                    {
-                        data: 'ids',
-                        render: (id, type, row) => {
-                            const isAdmin = userRole.toLowerCase().includes('admin');
-                            const isToday = moment(row.created_at).format('YYYY-MM-DD') === todayStr;
-                            const canModify = true; // Enabled for all users as requested
-                            
-                            if(!canModify) return '';
-
-                            let btns = `<div class="d-flex gap-1">
-                                <button type="button" class="btn btn-sm btn-icon text-primary btn-edit" data-id="${id}" title="Edit"><span class="ri ri-edit-line ri-xl"></span></button>
-                                <button type="button" class="btn btn-sm btn-icon text-danger btn-delete" data-id="${id}" title="Delete"><span class="ri ri-delete-bin-line ri-xl"></span></button>`;
-                            
-                            if (row.payment_method === 'Cheque') {
-                                if (row.cheque_status === 'Pending') {
-                                    btns += `
-                                        <button class="btn btn-sm btn-icon text-success btn-status-main" data-id="${id}" data-status="Collected" title="Collect Cheque"><span class="ri ri-check-line ri-xl"></span></button>
-                                        <button class="btn btn-sm btn-icon text-warning btn-status-main" data-id="${id}" data-status="Bounced" title="Bounce Cheque"><span class="ri ri-close-line ri-xl"></span></button>
-                                    `;
-                                } else {
-                                    btns += `<button class="btn btn-sm btn-icon text-secondary btn-status-main" data-id="${id}" data-status="Pending" title="Revoke Status"><span class="ri ri-refresh-line ri-xl"></span></button>`;
-                                }
-                            }
-                            
-                            btns += `</div>`;
-                            return btns;
-                        }
                     }
                 ],
                 createdRow: function(row, data) {
@@ -8603,6 +8592,19 @@ function openVehicleProfile(vehicleId) {
         }
     });
 }
+$(document).on('click', '.btn-modal-print-receipt', function () {
+    const rec = $.trim($(this).data('receipt') || '');
+    if (!rec) return;
+    fetch('/controller/ajax_encrypt_contract.php?contract_no=' + encodeURIComponent(rec))
+        .then(res => res.text())
+        .then(token => {
+            if (!token || !token.trim()) {
+                Swal.fire('Error', 'Encryption failed.', 'error');
+                return;
+            }
+            window.open('/CashMemoPrint?token=' + encodeURIComponent(token.trim()), '_blank');
+        });
+});
 </script>
 <script src="../assets/vendor/libs/bs-stepper/bs-stepper.js"></script>
    

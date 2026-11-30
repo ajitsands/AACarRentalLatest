@@ -74,15 +74,9 @@ $decimals = !empty($_ENV['DECIMALS']) ? (int)$_ENV['DECIMALS'] : 3;
     
     
     <style>
-
-        table { width:100%; border-collapse: collapse; }
-        th, td { border:1px solid #ccc; padding:6px; text-align:center; }
-        input { width:100%; }
-        .btn { padding:6px 12px; cursor:pointer; }
-
-        
         #itemTable {
             width: 100%;
+            min-width: 1120px;
             table-layout: fixed;
         }
         
@@ -90,6 +84,34 @@ $decimals = !empty($_ENV['DECIMALS']) ? (int)$_ENV['DECIMALS'] : 3;
         #itemTable td {
             padding: 6px;
             text-align: center;
+            vertical-align: middle;
+        }
+
+        .qt-summary-card {
+            background: var(--brand-tint, #fcf1f4);
+            border: 1px solid var(--brand-border-subtle, #e8b8c8);
+            border-radius: 10px;
+            padding: 1rem 1.25rem;
+        }
+
+        .qt-summary-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 5px 0;
+            font-size: 13px;
+            border-bottom: 1px dashed rgba(0, 0, 0, 0.08);
+        }
+
+        .qt-summary-row:last-child {
+            border-bottom: none;
+        }
+
+        .qt-grand-total {
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: var(--brand-primary, #9b1838);
+            padding-top: 8px;
         }
        
         /* Column widths */
@@ -408,8 +430,9 @@ input:checked + .slider:before {
          
           var todayFilter = new Date();
 
-    // First day of current month
-    var firstDay = new Date(todayFilter.getFullYear(), todayFilter.getMonth(), 1);
+    // First and last day of current year
+    var firstDay = new Date(todayFilter.getFullYear(), 0, 1);
+    var lastDay = new Date(todayFilter.getFullYear(), 11, 31);
 
     // Format date as YYYY-MM-DD
     function formatDate(date) {
@@ -419,7 +442,7 @@ input:checked + .slider:before {
     }
 
     $('#from_date_filter').val(formatDate(firstDay));
-    $('#to_date_filter').val(formatDate(todayFilter));
+    $('#to_date_filter').val(formatDate(lastDay));
    //customer filter
 $('#filterOffcanvas').on('shown.bs.offcanvas', function () {
     $('#selectCustomerFromSelect2_filter').select2({
@@ -1123,23 +1146,34 @@ $('#btn_open_intn_modal').click(function(){
                 "className": "description", // add the class for CSS
             },
            // { "data": "intrn_content" },
-            { 
+            {
                 "data": null,
                 "render": function(data, type, row){
-                    return `<i class="ri ri-delete-bin-line text-danger deleteRowIntroduction" 
-                             style="cursor:pointer; font-size: 1.5rem;" 
-                             data-id="${row.ids}" 
-                             title="Delete this entry"></i>`;
+                    if (Number(row.is_default) === 1) {
+                        return `<span class="badge bg-success"><i class="ri-star-fill me-1"></i>Default</span>`;
+                    }
+                    return `<button type="button" class="btn btn-xs btn-outline-secondary setDefaultIntroduction" data-id="${row.ids}" title="Set as default introduction"><i class="ri-star-line me-1"></i>Set Default</button>`;
                 },
                 "orderable": false
             },
             {
                 "data": null,
                 "render": function(data, type, row){
-                    return `<i class="ri ri-edit-box-line text-primary showRowIntroduction" 
-                             style="cursor:pointer; font-size: 1.5rem;" 
-                             data-id="${row.ids}" 
-                             title="Edit this entry"></i>`;
+                    return `<button type="button" class="btn btn-xs btn-primary applyRowIntroduction" data-id="${row.ids}" title="Apply this introduction to quotation"><i class="ri-check-line me-1"></i>Apply</button>`;
+                },
+                "orderable": false
+            },
+            {
+                "data": null,
+                "render": function(data, type, row){
+                    return `<i class="ri ri-edit-box-line text-primary showRowIntroduction" style="cursor:pointer; font-size: 1.35rem;" data-id="${row.ids}" title="Edit this entry"></i>`;
+                },
+                "orderable": false
+            },
+            {
+                "data": null,
+                "render": function(data, type, row){
+                    return `<i class="ri ri-delete-bin-line text-danger deleteRowIntroduction" style="cursor:pointer; font-size: 1.35rem;" data-id="${row.ids}" title="Delete this entry"></i>`;
                 },
                 "orderable": false
             }
@@ -1147,6 +1181,30 @@ $('#btn_open_intn_modal').click(function(){
     }); 
 
                      
+$(document).on("click", ".setDefaultIntroduction", function() {
+    const id = $(this).data("id");
+    $.post('/QuotationController', { action: 'SetDefaultIntroduction', id: id }, function(res) {
+        if (res && res.status) {
+            setupDropdown('dropdownContent', 'success', svgSuccess + (res.message || 'Default introduction set'), 'click');
+            $('#introTable').DataTable().ajax.reload(null, false);
+        }
+    }, 'json');
+});
+
+$(document).on("click", ".applyRowIntroduction", function() {
+    const dt = $('#introTable').DataTable();
+    const rowData = dt.row($(this).closest('tr')).data();
+    if (!rowData) return;
+    const htmlContent = rowData.intrn_content || '';
+    if (typeof fullEditorIntroductionOnBody !== 'undefined') {
+        fullEditorIntroductionOnBody.root.innerHTML = htmlContent;
+    }
+    if (typeof fullEditorIndroduction !== 'undefined') {
+        fullEditorIndroduction.root.innerHTML = htmlContent;
+    }
+    $('#QtnIntroductionModal').modal('hide');
+});
+
 let varDeleteInt;
 $(document).on("click", ".deleteRowIntroduction", function() {
 
@@ -1263,7 +1321,11 @@ $('#selectCustomerFromSelect2').select2({
                     customer_email: item.customer_email,
                     customer_code: item.customer_code,
                     customer_attn: item.customer_attn,
-                    customer_cr_cpr: item.customer_cr_cpr
+                    customer_cr_cpr: item.customer_cr_cpr,
+                    customer_type: item.customer_type || '',
+                    account_name: item.account_name || '',
+                    nationality: item.nationality || '',
+                    is_blacklisted: item.is_blacklisted || 'No'
                 }))
             };
         }
@@ -1275,10 +1337,12 @@ $('#selectCustomerFromSelect2').select2({
 
 function formatCustomer(customer) {
     if (!customer.id) return customer.text;
-
+    const typeTag = customer.customer_type ? ` | ${customer.customer_type}` : '';
+    const acctTag = customer.account_name ? ` (${customer.account_name})` : '';
     return $(`
         <div>
-            <strong>${customer.customer_name} | ${customer.customer_mobile} | ${customer.customer_cr_cpr}</strong>
+            <strong>${customer.customer_name || ''}</strong>
+            <div class="small text-muted">${customer.customer_mobile || '-'} | ${customer.customer_cr_cpr || '-'}${typeTag}${acctTag}</div>
         </div>
     `);
 }
@@ -1299,7 +1363,21 @@ $('#selectCustomerFromSelect2').on('select2:select', function (e) {
     $('#customer_cpr_cr').val(data.customer_cr_cpr);
     $('#customer_address').val(data.customer_address);
     $('#quotation_attention').val(data.customer_attn);
-    
+    $('#customer_type_display').val(data.customer_type || '-');
+    $('#customer_account_display').val(data.account_name || '-');
+
+    const esc = (s) => $('<div>').text(s || '').html();
+    let badges = '';
+    if (data.customer_type) {
+        badges += `<span class="badge bg-label-primary" style="font-size:10.5px;">${esc(data.customer_type)}</span>`;
+    }
+    if (data.account_name) {
+        badges += `<span class="badge bg-label-info" style="font-size:10.5px;">${esc(data.account_name)}</span>`;
+    }
+    if (String(data.is_blacklisted || '').toLowerCase() === 'yes') {
+        badges += `<span class="badge bg-danger" style="font-size:10.5px;">Blacklisted</span>`;
+    }
+    $('#qtCustomerMetaBadges').html(badges);
 });
 
 
@@ -1309,8 +1387,11 @@ $('#selectCustomerFromSelect2').on('select2:clear', function () {
     $('#customer_phone').val('');
     $('#customer_email').val('');
     $('#customer_address').val('');
-     $('#customer_cpr_cr').val('');
+    $('#customer_cpr_cr').val('');
     $('#quotation_attention').val('');
+    $('#customer_type_display').val('');
+    $('#customer_account_display').val('');
+    $('#qtCustomerMetaBadges').empty();
 }); 
 
 
@@ -1335,28 +1416,87 @@ $('#selectCustomerFromSelect2').on('select2:clear', function () {
             { "data": "t_c_name" },
             { "data": "terms_condition",
             "className": "description"},
-            { 
+            {
                 "data": null,
                 "render": function(data, type, row){
-                    return `<i class="ri ri-delete-bin-line text-danger deleteRowTermsCondition" 
-                             style="cursor:pointer; font-size: 1.5rem;" 
-                             data-id="${row.ids}" 
-                             title="Delete this entry"></i>`;
+                    if (Number(row.is_default) === 1) {
+                        return `<span class="badge bg-success"><i class="ri-star-fill me-1"></i>Default</span>`;
+                    }
+                    return `<button type="button" class="btn btn-xs btn-outline-secondary setDefaultTermsCondition" data-id="${row.ids}" title="Set as default terms"><i class="ri-star-line me-1"></i>Set Default</button>`;
                 },
                 "orderable": false
             },
             {
                 "data": null,
                 "render": function(data, type, row){
-                    return `<i class="ri ri-edit-box-line text-primary showRowTermsCondition" 
-                             style="cursor:pointer; font-size: 1.5rem;" 
-                             data-id="${row.ids}" 
-                             title="Edit this entry"></i>`;
+                    return `<button type="button" class="btn btn-xs btn-primary applyRowTermsCondition" data-id="${row.ids}" title="Apply these terms to quotation"><i class="ri-check-line me-1"></i>Apply</button>`;
+                },
+                "orderable": false
+            },
+            {
+                "data": null,
+                "render": function(data, type, row){
+                    return `<i class="ri ri-edit-box-line text-primary showRowTermsCondition" style="cursor:pointer; font-size: 1.35rem;" data-id="${row.ids}" title="Edit this entry"></i>`;
+                },
+                "orderable": false
+            },
+            {
+                "data": null,
+                "render": function(data, type, row){
+                    return `<i class="ri ri-delete-bin-line text-danger deleteRowTermsCondition" style="cursor:pointer; font-size: 1.35rem;" data-id="${row.ids}" title="Delete this entry"></i>`;
                 },
                 "orderable": false
             }
         ]
     }); 
+$(document).on("click", "#btnResetTermsEditor", function() {
+    $('#t_c_id').val('');
+    $('#t_c_name').val('').focus();
+    if (typeof fullEditor !== 'undefined') {
+        fullEditor.setText('');
+    }
+});
+
+$(document).on("click", ".setDefaultTermsCondition", function() {
+    const id = $(this).data("id");
+    $.post('/QuotationController', { action: 'SetDefaultTermsCondition', id: id }, function(res) {
+        if (res && res.status) {
+            setupDropdown('dropdownContent', 'success', svgSuccess + (res.message || 'Default terms set'), 'click');
+            $('#termsTable').DataTable().ajax.reload(null, false);
+        }
+    }, 'json');
+});
+
+function loadDefaultQuotationTemplates() {
+    if ($('#quotation_id').val()) return;
+    $.post('/QuotationController', { action: 'GetDefaultTemplates' }, function(res) {
+        if (!res || !res.status) return;
+        if (res.introduction && typeof fullEditorIntroductionOnBody !== 'undefined' && fullEditorIntroductionOnBody.getText().trim() === '') {
+            fullEditorIntroductionOnBody.root.innerHTML = res.introduction;
+        }
+        if (res.terms && typeof fullEditorOnBody !== 'undefined' && fullEditorOnBody.getText().trim() === '') {
+            fullEditorOnBody.root.innerHTML = res.terms;
+        }
+    }, 'json');
+}
+$(function() {
+    setTimeout(loadDefaultQuotationTemplates, 250);
+});
+
+$(document).on("click", ".applyRowTermsCondition", function() {
+    const dt = $('#termsTable').DataTable();
+    const rowData = dt.row($(this).closest('tr')).data();
+    if (!rowData) return;
+    const htmlContent = rowData.terms_condition || '';
+    if (typeof fullEditorOnBody !== 'undefined') {
+        fullEditorOnBody.root.innerHTML = htmlContent;
+    }
+    if (typeof fullEditor !== 'undefined') {
+        fullEditor.root.innerHTML = htmlContent;
+    }
+    $('#termsAndConditionModal').modal('hide');
+});
+
 $('#saveTermsAndConditions').click(function () {
     var laddaBtn = Ladda.create(document.querySelector('#saveTermsAndConditions'));
     laddaBtn.start();
@@ -1544,9 +1684,17 @@ $(document).keydown(function(e) {
         $('#quotationForm').submit();
         return;
     }
-     // ALT + P → Draft Save
+     // ALT + P → Print Quotation (disabled for drafts)
     if (e.altKey && e.key.toLowerCase() === 'p') {
         e.preventDefault();
+        if ($('#original_draft').val() === 'Yes') {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Draft Cannot Be Printed',
+                text: 'Printing is only enabled for Quotations. Please save this draft as a Quotation first.'
+            });
+            return;
+        }
         let quotationId = $('#quotation_id').val();
         printQuotation(quotationId);
         return;
@@ -1720,6 +1868,7 @@ function(response) {
     $('#quotation_id').val(q.id);
     $('#original_draft').val(q.draft);
     $('#quotation_number').val(q.quotation_no);
+    updatePrintButtonsState();
 
     $('#quotationNumber').text(q.quotation_no);
     $('#quotation_date').val(q.quotation_date);
@@ -1735,6 +1884,18 @@ function(response) {
     $('input[name=customer_email]').val(q.customer_email);
      $('input[name=customer_cpr_cr]').val(q.customer_cpr_cr);
     $('textarea[name=customer_address]').val(q.customer_address);
+    const qCustType = q.customer_type || '';
+    const qCustAcct = q.account_name || q.customer_account || '';
+    $('#customer_type_display').val(qCustType || '-');
+    $('#customer_account_display').val(qCustAcct || '-');
+    let qtBadges = '';
+    if (qCustType) {
+        qtBadges += `<span class="badge bg-label-primary">${$('<div>').text(qCustType).html()}</span>`;
+    }
+    if (qCustAcct) {
+        qtBadges += `<span class="badge bg-label-info">${$('<div>').text(qCustAcct).html()}</span>`;
+    }
+    $('#qtCustomerMetaBadges').html(qtBadges);
     $('input[name=total_discount]').val(q.total_discount);
     $('input[name=quotation_prefix]').val(q.user_prefix);
     $('input[name=quotation_attention]').val(q.attention);
@@ -1965,6 +2126,8 @@ function saveQuotation(action_type){
         customer_email: $('input[name=customer_email]').val(),
         customer_cpr_cr: $('input[name=customer_cpr_cr]').val(),
         customer_address: $('textarea[name=customer_address]').val(),
+        customer_type: ($('#customer_type_display').val() && $('#customer_type_display').val() !== '-') ? $('#customer_type_display').val() : '',
+        customer_account: ($('#customer_account_display').val() && $('#customer_account_display').val() !== '-') ? $('#customer_account_display').val() : '',
         quotation_date: $('#quotation_date').val(),
         quotation_prefix: $('#quotation_prefix').val(),
         items: items,
@@ -2366,10 +2529,28 @@ $(document).on('change', '.quotation-status', function () {
 
 });
 
+function updatePrintButtonsState() {
+    let isDraft = ($('#original_draft').val() === 'Yes');
+    if (isDraft) {
+        $('#btnPrint, #btnPrintWithImages').prop('disabled', true).addClass('d-none');
+    } else {
+        $('#btnPrint, #btnPrintWithImages').prop('disabled', false).removeClass('d-none');
+    }
+}
+
 $(document).on('click', '#btnPrint', function (e) {
 
    let id = $('#quotation_id').val();
     let ref = $('#quotation_number').val();
+
+    if ($('#original_draft').val() === 'Yes') {
+        Swal.fire({
+            icon: 'warning',
+            title: 'Draft Cannot Be Printed',
+            text: 'Printing is only enabled for Quotations. Please save this draft as a Quotation first.'
+        });
+        return;
+    }
 
     if (!id) {
         Swal.fire({
@@ -2394,6 +2575,15 @@ $(document).on('click', '#btnPrintWithImages', function (e) {
 
    let id = $('#quotation_id').val();
     let ref = $('#quotation_number').val();
+
+    if ($('#original_draft').val() === 'Yes') {
+        Swal.fire({
+            icon: 'warning',
+            title: 'Draft Cannot Be Printed',
+            text: 'Printing is only enabled for Quotations. Please save this draft as a Quotation first.'
+        });
+        return;
+    }
 
     if (!id) {
         Swal.fire({

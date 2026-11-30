@@ -1031,6 +1031,94 @@ class VehiclesContractController
                 echo json_encode($response);
             
             break;
+
+            case 'LoadContractConditions':
+                try {
+                    $pdoCond = $this->varPDOModelObj->varDBPDO;
+                    $payload = json_decode($this->json, true) ?: [];
+                    $compId = !empty($payload['company_id']) ? (int)$payload['company_id'] : (int)($this->company_id ?: ($_SESSION['company_id'] ?? 1));
+
+                    $pdoCond->exec("CREATE TABLE IF NOT EXISTS tbl_contract_conditions (
+                        ids INT AUTO_INCREMENT PRIMARY KEY,
+                        company_id INT NOT NULL DEFAULT 1,
+                        label_en VARCHAR(255) NOT NULL DEFAULT '',
+                        label_ar VARCHAR(255) NOT NULL DEFAULT '',
+                        condition_value VARCHAR(255) NOT NULL DEFAULT '',
+                        sort_order INT NOT NULL DEFAULT 0,
+                        is_active TINYINT(1) NOT NULL DEFAULT 1,
+                        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                        KEY idx_comp_sort (company_id, sort_order)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+                    $stChk = $pdoCond->prepare("SELECT COUNT(*) FROM tbl_contract_conditions WHERE company_id = ?");
+                    $stChk->execute([$compId]);
+                    if ((int)$stChk->fetchColumn() === 0) {
+                        $defaults = [
+                            ['Limit of KM Per Day', 'الحد الأقصى للكيلومترات في اليوم', '100 KM', 1],
+                            ['Exceeding KM Every 500 KM', 'تعدي الكيلومتر لكل 500 كم', 'BD 16.500/-', 2],
+                            ['Less Fuel', 'إرجاع السيارة بدون وقود', 'BD 5/-', 3],
+                            ['Deductible', 'مبلغ التحمل', 'BD 200/-', 4],
+                            ['Deductible under 25 year', 'مبلغ التحمل لعمر أقل من 25 سنة', 'BD 500/-', 5],
+                            ['Deductible under 2 years driving Exp', 'مبلغ التحمل لخبرة السياقة أقل من سنتين', 'BD 500/-', 6],
+                            ['Rent for Extra days', 'مبلغ إيجار الأيام الإضافية', '{EXTRA_DAY_RATE}', 7],
+                        ];
+                        $stIns = $pdoCond->prepare("INSERT INTO tbl_contract_conditions (company_id, label_en, label_ar, condition_value, sort_order, is_active) VALUES (?, ?, ?, ?, ?, 1)");
+                        foreach ($defaults as $d) {
+                            $stIns->execute([$compId, $d[0], $d[1], $d[2], $d[3]]);
+                        }
+                    }
+
+                    $stRows = $pdoCond->prepare("SELECT ids, company_id, label_en, label_ar, condition_value, sort_order FROM tbl_contract_conditions WHERE company_id = ? AND is_active = 1 ORDER BY sort_order ASC, ids ASC");
+                    $stRows->execute([$compId]);
+                    echo json_encode(['status' => true, 'company_id' => $compId, 'data' => $stRows->fetchAll(PDO::FETCH_ASSOC)]);
+                } catch (Throwable $e) {
+                    echo json_encode(['status' => false, 'message' => $e->getMessage(), 'data' => []]);
+                }
+            break;
+
+            case 'SaveContractConditions':
+                try {
+                    $pdoCond = $this->varPDOModelObj->varDBPDO;
+                    $payload = json_decode($this->json, true) ?: [];
+                    $compId = !empty($payload['company_id']) ? (int)$payload['company_id'] : (int)($this->company_id ?: ($_SESSION['company_id'] ?? 1));
+                    $items = is_array($payload['conditions'] ?? null) ? $payload['conditions'] : [];
+
+                    $pdoCond->exec("CREATE TABLE IF NOT EXISTS tbl_contract_conditions (
+                        ids INT AUTO_INCREMENT PRIMARY KEY,
+                        company_id INT NOT NULL DEFAULT 1,
+                        label_en VARCHAR(255) NOT NULL DEFAULT '',
+                        label_ar VARCHAR(255) NOT NULL DEFAULT '',
+                        condition_value VARCHAR(255) NOT NULL DEFAULT '',
+                        sort_order INT NOT NULL DEFAULT 0,
+                        is_active TINYINT(1) NOT NULL DEFAULT 1,
+                        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                        KEY idx_comp_sort (company_id, sort_order)
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+                    $pdoCond->beginTransaction();
+                    $stDel = $pdoCond->prepare("DELETE FROM tbl_contract_conditions WHERE company_id = ?");
+                    $stDel->execute([$compId]);
+
+                    $stIns = $pdoCond->prepare("INSERT INTO tbl_contract_conditions (company_id, label_en, label_ar, condition_value, sort_order, is_active) VALUES (?, ?, ?, ?, ?, 1)");
+                    $order = 1;
+                    foreach ($items as $item) {
+                        if (!is_array($item)) continue;
+                        $en = trim((string)($item['label_en'] ?? ''));
+                        $ar = trim((string)($item['label_ar'] ?? ''));
+                        $val = trim((string)($item['condition_value'] ?? ''));
+                        if ($en === '' && $ar === '' && $val === '') continue;
+                        $stIns->execute([$compId, $en, $ar, $val, $order++]);
+                    }
+                    $pdoCond->commit();
+
+                    echo json_encode(['status' => true, 'message' => 'Contract conditions saved successfully.']);
+                } catch (Throwable $e) {
+                    if (isset($pdoCond) && $pdoCond->inTransaction()) {
+                        $pdoCond->rollBack();
+                    }
+                    echo json_encode(['status' => false, 'message' => $e->getMessage()]);
+                }
+            break;
              case 'LoadTermsConditionToEditor':
 
                  $this->ReturnData = $this->varPDOModelObj->ListFromTable(

@@ -241,21 +241,11 @@ $defaultCompanyValue  = $hasMultipleCompanies ? 'all' : strval($allowedCompanies
 
                     <div class="container-fluid flex-grow-1 container-p-y">
                         
-                        <!-- Top Title & Action Bar matching ContractReturnOverdueReport -->
-                        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2 no-print">
-                            <div>
-                                <h4 class="fw-bold mb-1">
-                                    <i class="ri ri-history-line text-danger me-2"></i>Contract & Vehicle Replacement History Report
-                                </h4>
-                                <p class="text-muted mb-0">
-                                    Search and audit complete contract history, vehicle replacements, images, staff signatures, and financial ledgers at a glance.
-                                </p>
-                            </div>
-                            <div class="d-flex gap-2">
-                                <button type="button" id="btn_export_excel" class="btn btn-outline-success btn-sm">
-                                    <i class="ri ri-file-excel-2-line me-1"></i> Export to Excel
-                                </button>
-                            </div>
+                        <!-- Action Bar -->
+                        <div class="d-flex justify-content-end align-items-center mb-3 gap-2 no-print">
+                            <button type="button" id="btn_export_excel" class="btn btn-outline-success btn-sm">
+                                <i class="ri ri-file-excel-2-line me-1"></i> Export to Excel
+                            </button>
                         </div>
 
                         <!-- Summary KPI Metrics Cards matching ContractReturnOverdueReport -->
@@ -785,7 +775,9 @@ $defaultCompanyValue  = $hasMultipleCompanies ? 'all' : strval($allowedCompanies
                             return `${d || ''} ${r.company_name || ''} ${r.booking_no || 'Direct Contract'} ${r.agreement_status || ''}`;
                         }
                         let compBadge = (r.company_name && r.company_name !== 'N/A')
-                            ? `<span class="badge bg-label-danger">${escapeHtml(r.company_name)}</span>`
+                            ? ((typeof window.renderCompanyBadgeHtml === 'function')
+                                ? window.renderCompanyBadgeHtml(r.company_name, r.company_id)
+                                : `<span class="badge bg-label-danger">${escapeHtml(r.company_name)}</span>`)
                             : '';
                         let statusStr = (r.agreement_status || '').trim() || 'Rentout';
                         let statusBadge = (typeof window.getContractStatusBadgeHtml === 'function')

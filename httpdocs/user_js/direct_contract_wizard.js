@@ -1280,3 +1280,155 @@ $(document).on('click', '.btn-lookup-cust-driver', function () {
         }
     });
 });
+
+// ================= Contract Conditions Configurator =================
+function buildContractConditionRow(item = {}, idx = 1) {
+    const esc = v => $('<div>').text(v || '').html();
+    return `
+        <tr class="cond-config-row">
+            <td class="text-center fw-bold cond-row-idx">${idx}</td>
+            <td>
+                <input type="text" class="form-control form-control-sm cond-label-en" value="${esc(item.label_en)}" placeholder="e.g. Limit of KM Per Day">
+            </td>
+            <td>
+                <input type="text" class="form-control form-control-sm text-end cond-label-ar" dir="rtl" value="${esc(item.label_ar)}" placeholder="مثال: الحد الأقصى للكيلومترات في اليوم">
+            </td>
+            <td>
+                <input type="text" class="form-control form-control-sm cond-value" value="${esc(item.condition_value)}" placeholder="e.g. 100 KM or {EXTRA_DAY_RATE}">
+            </td>
+            <td class="text-center text-nowrap">
+                <button type="button" class="btn btn-xs btn-outline-secondary btn-cond-up" title="Move Up"><i class="ri-arrow-up-s-line"></i></button>
+                <button type="button" class="btn btn-xs btn-outline-secondary btn-cond-down" title="Move Down"><i class="ri-arrow-down-s-line"></i></button>
+                <button type="button" class="btn btn-xs btn-outline-danger btn-cond-del" title="Delete"><i class="ri-delete-bin-line"></i></button>
+            </td>
+        </tr>
+    `;
+}
+
+function renumberConditionRows() {
+    $('#contractConditionsTbody .cond-config-row').each(function (i) {
+        $(this).find('.cond-row-idx').text(i + 1);
+    });
+}
+
+function loadContractConditionsForCompany(companyId) {
+    $('#contractConditionsTbody').html('<tr><td colspan="5" class="text-center text-muted py-3">Loading conditions...</td></tr>');
+    $.ajax({
+        url: '/VehicleContractGeneration',
+        type: 'POST',
+        contentType: 'application/json',
+        dataType: 'json',
+        data: JSON.stringify({
+            action: 'LoadContractConditions',
+            company_id: companyId
+        }),
+        success: function (res) {
+            const rows = (res && Array.isArray(res.data)) ? res.data : [];
+            if (!rows.length) {
+                $('#contractConditionsTbody').html(buildContractConditionRow({}, 1));
+            } else {
+                $('#contractConditionsTbody').html(rows.map((r, i) => buildContractConditionRow(r, i + 1)).join(''));
+            }
+        },
+        error: function () {
+            $('#contractConditionsTbody').html('<tr><td colspan="5" class="text-center text-danger py-3">Failed to load conditions.</td></tr>');
+        }
+    });
+}
+
+$(document).on('click', '.btn-open-contract-conditions', function () {
+    const $src = $('#reservationCompanySelect');
+    const $dst = $('#condCompanySelect');
+    if ($src.length && $dst.length) {
+        $dst.html($src.html());
+        $dst.val($src.val());
+    }
+    const compId = $dst.val() || 1;
+    $('#contractConditionsModal').modal('show');
+    loadContractConditionsForCompany(compId);
+});
+
+$(document).on('change', '#condCompanySelect', function () {
+    loadContractConditionsForCompany($(this).val() || 1);
+});
+
+$(document).on('click', '#btnAddContractConditionRow', function () {
+    const nextIdx = $('#contractConditionsTbody .cond-config-row').length + 1;
+    if (nextIdx === 1) {
+        $('#contractConditionsTbody').empty();
+    }
+    $('#contractConditionsTbody').append(buildContractConditionRow({}, nextIdx));
+    renumberConditionRows();
+});
+
+$(document).on('click', '.btn-cond-del', function () {
+    $(this).closest('tr').remove();
+    if ($('#contractConditionsTbody .cond-config-row').length === 0) {
+        $('#contractConditionsTbody').html(buildContractConditionRow({}, 1));
+    }
+    renumberConditionRows();
+});
+
+$(document).on('click', '.btn-cond-up', function () {
+    const $row = $(this).closest('tr');
+    const $prev = $row.prev('tr.cond-config-row');
+    if ($prev.length) {
+        $row.insertBefore($prev);
+        renumberConditionRows();
+    }
+});
+
+$(document).on('click', '.btn-cond-down', function () {
+    const $row = $(this).closest('tr');
+    const $next = $row.next('tr.cond-config-row');
+    if ($next.length) {
+        $row.insertAfter($next);
+        renumberConditionRows();
+    }
+});
+
+$(document).on('click', '#btnSaveContractConditions', function () {
+    const compId = $('#condCompanySelect').val() || $('#reservationCompanySelect').val() || 1;
+    const conditions = [];
+    $('#contractConditionsTbody .cond-config-row').each(function () {
+        const label_en = $.trim($(this).find('.cond-label-en').val());
+        const label_ar = $.trim($(this).find('.cond-label-ar').val());
+        const condition_value = $.trim($(this).find('.cond-value').val());
+        if (label_en || label_ar || condition_value) {
+            conditions.push({ label_en, label_ar, condition_value });
+        }
+    });
+
+    const $btn = $(this);
+    $btn.prop('disabled', true);
+    $.ajax({
+        url: '/VehicleContractGeneration',
+        type: 'POST',
+        contentType: 'application/json',
+        dataType: 'json',
+        data: JSON.stringify({
+            action: 'SaveContractConditions',
+            company_id: compId,
+            conditions: conditions
+        }),
+        success: function (res) {
+            $btn.prop('disabled', false);
+            if (res && res.status) {
+                $('#contractConditionsModal').modal('hide');
+                if (typeof setupDropdown === 'function') {
+                    setupDropdown('dropdownContent', 'success', svgSuccess + (res.message || 'Conditions saved!'), 'click');
+                }
+            } else {
+                if (typeof setupDropdown === 'function') {
+                    setupDropdown('dropdownContent', 'error', svgError + ((res && res.message) || 'Failed to save conditions'), 'click');
+                }
+            }
+        },
+        error: function () {
+            $btn.prop('disabled', false);
+            if (typeof setupDropdown === 'function') {
+                setupDropdown('dropdownContent', 'error', svgError + 'Error saving conditions', 'click');
+            }
+        }
+    });
+});

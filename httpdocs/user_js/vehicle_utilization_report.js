@@ -174,8 +174,11 @@
 
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF('landscape', 'pt', 'a4');
-        const ps = window.UTILIZATION_PRINT_SETTINGS || {};
-        const accentRgb = hexToRgbArray(ps.accent_color, [27, 61, 148]);
+        const selectedCompId = $('#filter_company').val() || 'all';
+        const ps = (typeof window.getReportPrintSettings === 'function')
+            ? window.getReportPrintSettings(selectedCompId, window.UTILIZATION_PRINT_SETTINGS || {})
+            : (window.UTILIZATION_PRINT_SETTINGS || {});
+        const accentRgb = hexToRgbArray(ps.accent_color, [155, 24, 56]);
         const pageWidth = doc.internal.pageSize.getWidth();
         const pageHeight = doc.internal.pageSize.getHeight();
         const marginX = 32;
@@ -306,34 +309,10 @@
             },
             margin: { top: 96, left: marginX, right: marginX, bottom: 50 },
             didDrawPage: function (data) {
-                // MASTER HEADER
-                if (showLogo && imgData) {
-                    try {
-                        doc.addImage(imgData, 'PNG', marginX, 18, logoW, logoH);
-                    } catch (e) {}
+                // MASTER HEADER (handles both single company and dual-company consolidated)
+                if (typeof window.drawJsPdfReportHeader === 'function') {
+                    window.drawJsPdfReportHeader(doc, ps, marginX, pageWidth, accentRgb);
                 }
-
-                doc.setFont('helvetica', 'bold');
-                doc.setFontSize(15);
-                doc.setTextColor(accentRgb[0], accentRgb[1], accentRgb[2]);
-                doc.text(String(ps.company_name || 'FAST LINK CAR RENTAL'), pageWidth / 2, 30, { align: 'center' });
-
-                doc.setFont('helvetica', 'normal');
-                doc.setFontSize(9);
-                doc.setTextColor(80, 90, 105);
-                if (ps.header_subtitle) doc.text(String(ps.header_subtitle), pageWidth / 2, 43, { align: 'center' });
-                if (ps.header_address) doc.text(String(ps.header_address), pageWidth / 2, 55, { align: 'center' });
-
-                doc.setFontSize(8);
-                let rightX = pageWidth - marginX;
-                let rightY = 26;
-                if (ps.header_phone) { doc.text('Tel: ' + String(ps.header_phone), rightX, rightY, { align: 'right' }); rightY += 11; }
-                if (ps.header_email) { doc.text(String(ps.header_email), rightX, rightY, { align: 'right' }); rightY += 11; }
-                if (ps.header_website) { doc.text(String(ps.header_website), rightX, rightY, { align: 'right' }); }
-
-                doc.setDrawColor(accentRgb[0], accentRgb[1], accentRgb[2]);
-                doc.setLineWidth(1.2);
-                doc.line(marginX, 68, pageWidth - marginX, 68);
 
                 if (data.pageNumber === 1) {
                     doc.setFont('helvetica', 'bold');

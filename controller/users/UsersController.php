@@ -244,7 +244,7 @@ class UsersController
                 $isSuperAdmin = (!empty($_SESSION['is_super_admin'])) || (($_SESSION['user_role_name'] ?? '') === 'Super Admin') || (($_SESSION['user_role_id'] ?? 0) == 3);
 
                 if ($isSuperAdmin) {
-                    $sql = "SELECT ids, company_name FROM tbl_company where status='Active' ORDER BY ids ASC";
+                    $sql = "SELECT ids, company_name, badge_bg_color, badge_text_color FROM tbl_company where status='Active' ORDER BY ids ASC";
                     $this->ReturnData = $this->varPDOModelObj->ListFromTable($sql);
                     echo json_encode([
                         "status" => true,
@@ -267,7 +267,7 @@ class UsersController
                     $userCompanyIds = array_unique($userCompanyIds);
                     $idListStr = implode("','", array_map('addslashes', $userCompanyIds));
 
-                    $sql = "SELECT ids, company_name FROM tbl_company WHERE status='Active' AND ids IN ('{$idListStr}') ORDER BY ids ASC";
+                    $sql = "SELECT ids, company_name, badge_bg_color, badge_text_color FROM tbl_company WHERE status='Active' AND ids IN ('{$idListStr}') ORDER BY ids ASC";
                     $this->ReturnData = $this->varPDOModelObj->ListFromTable($sql);
 
                     echo json_encode([

@@ -1504,13 +1504,14 @@ function loadPricing(modelId) {
         let data = JSON.parse(res);
         let stepVal = (priceDecimals === 3) ? '0.001' : '0.01';
 
-        const findRate = (keywords) => {
+        const findRate = (keywords, withDriver) => {
             for (const kw of keywords) {
-                const match = data.find(r => (r.item || '').toLowerCase().includes(kw) && !(r.item || '').toLowerCase().includes('with driver'));
-                if (match && match.amount !== '' && match.amount !== null) return match.amount;
-            }
-            for (const kw of keywords) {
-                const match = data.find(r => (r.item || '').toLowerCase().includes(kw));
+                const match = data.find(r => {
+                    const low = (r.item || '').toLowerCase();
+                    if (!low.includes(kw)) return false;
+                    const isWith = low.includes('with driver') && !low.includes('without driver');
+                    return withDriver ? isWith : !isWith;
+                });
                 if (match && match.amount !== '' && match.amount !== null) return match.amount;
             }
             return '';
@@ -1521,29 +1522,29 @@ function loadPricing(modelId) {
                 key: 'hourly',
                 label: 'Hourly',
                 icon: 'ri-time-line',
-                amount: findRate(['hour']),
-                items: data.filter(r => (r.item || '').toLowerCase().includes('hour'))
+                withoutDriver: findRate(['hour'], false),
+                withDriver: findRate(['hour'], true)
             },
             {
                 key: 'daily',
                 label: 'Daily',
                 icon: 'ri-calendar-event-line',
-                amount: findRate(['day']),
-                items: data.filter(r => (r.item || '').toLowerCase().includes('day'))
+                withoutDriver: findRate(['day'], false),
+                withDriver: findRate(['day'], true)
             },
             {
                 key: 'weekly',
                 label: 'Weekly',
                 icon: 'ri-calendar-2-line',
-                amount: findRate(['week']),
-                items: data.filter(r => (r.item || '').toLowerCase().includes('week'))
+                withoutDriver: findRate(['week'], false),
+                withDriver: findRate(['week'], true)
             },
             {
                 key: 'monthly',
                 label: 'Monthly',
                 icon: 'ri-calendar-check-line',
-                amount: findRate(['month']),
-                items: data.filter(r => (r.item || '').toLowerCase().includes('month'))
+                withoutDriver: findRate(['month'], false),
+                withDriver: findRate(['month'], true)
             }
         ];
 
@@ -1551,20 +1552,32 @@ function loadPricing(modelId) {
         let html = '';
 
         rateGroups.forEach(grp => {
-            let formattedVal = formatPriceAmount(grp.amount);
+            let valWithout = formatPriceAmount(grp.withoutDriver);
+            let valWith = formatPriceAmount(grp.withDriver);
             html += `
                 <tr data-rate-key="${grp.key}">
-                    <td style="width:65%; vertical-align: middle;">
+                    <td style="width:40%; vertical-align: middle;">
                         <span class="fw-semibold"><i class="${grp.icon} me-1 text-primary"></i> ${grp.label}</span>
                     </td>
-                    <td style="width:35%; text-align: right; vertical-align: middle;">
+                    <td style="width:30%; text-align: right; vertical-align: middle;">
                         <input type="number"
                                step="${stepVal}"
                                min="0"
                                class="form-control form-control-sm priceamount text-end"
                                data-rate-key="${grp.key}"
+                               data-driver="without"
                                style="width:100%; height:36px; text-align: right !important; padding-left: 8px !important; padding-right: 8px !important; font-size: 13px; font-weight: 600;"
-                               value="${formattedVal}">
+                               value="${valWithout}">
+                    </td>
+                    <td style="width:30%; text-align: right; vertical-align: middle;">
+                        <input type="number"
+                               step="${stepVal}"
+                               min="0"
+                               class="form-control form-control-sm priceamount text-end"
+                               data-rate-key="${grp.key}"
+                               data-driver="with"
+                               style="width:100%; height:36px; text-align: right !important; padding-left: 8px !important; padding-right: 8px !important; font-size: 13px; font-weight: 600;"
+                               value="${valWith}">
                     </td>
                 </tr>
             `;
@@ -1587,10 +1600,14 @@ $('#saveBtnPricing').click(function () {
     }
 
     const rateValues = {
-        hour:  formatPriceAmount($('#pricingTable .priceamount[data-rate-key="hourly"]').val()),
-        day:   formatPriceAmount($('#pricingTable .priceamount[data-rate-key="daily"]').val()),
-        week:  formatPriceAmount($('#pricingTable .priceamount[data-rate-key="weekly"]').val()),
-        month: formatPriceAmount($('#pricingTable .priceamount[data-rate-key="monthly"]').val())
+        hourWithout:  formatPriceAmount($('#pricingTable .priceamount[data-rate-key="hourly"][data-driver="without"]').val()),
+        hourWith:     formatPriceAmount($('#pricingTable .priceamount[data-rate-key="hourly"][data-driver="with"]').val()),
+        dayWithout:   formatPriceAmount($('#pricingTable .priceamount[data-rate-key="daily"][data-driver="without"]').val()),
+        dayWith:      formatPriceAmount($('#pricingTable .priceamount[data-rate-key="daily"][data-driver="with"]').val()),
+        weekWithout:  formatPriceAmount($('#pricingTable .priceamount[data-rate-key="weekly"][data-driver="without"]').val()),
+        weekWith:     formatPriceAmount($('#pricingTable .priceamount[data-rate-key="weekly"][data-driver="with"]').val()),
+        monthWithout: formatPriceAmount($('#pricingTable .priceamount[data-rate-key="monthly"][data-driver="without"]').val()),
+        monthWith:    formatPriceAmount($('#pricingTable .priceamount[data-rate-key="monthly"][data-driver="with"]').val())
     };
 
     const masterRows = Array.isArray(window.__pricingMasterRows) && window.__pricingMasterRows.length
@@ -1608,11 +1625,12 @@ $('#saveBtnPricing').click(function () {
 
     let data = masterRows.map(r => {
         const lower = (r.item || '').toLowerCase();
+        const isWith = lower.includes('with driver') && !lower.includes('without driver');
         let amount = defaultPriceVal;
-        if (lower.includes('hour')) amount = rateValues.hour;
-        else if (lower.includes('day')) amount = rateValues.day;
-        else if (lower.includes('week')) amount = rateValues.week;
-        else if (lower.includes('month')) amount = rateValues.month;
+        if (lower.includes('hour')) amount = isWith ? rateValues.hourWith : rateValues.hourWithout;
+        else if (lower.includes('day')) amount = isWith ? rateValues.dayWith : rateValues.dayWithout;
+        else if (lower.includes('week')) amount = isWith ? rateValues.weekWith : rateValues.weekWithout;
+        else if (lower.includes('month')) amount = isWith ? rateValues.monthWith : rateValues.monthWithout;
         return {
             id: r.id,
             item: r.item,

@@ -33,8 +33,13 @@ $defaultCompanyId = !empty($allowedCompanies) ? $allowedCompanies[0]['ids'] : $l
 $isMultiCompany = count($allowedCompanies) > 1;
 ?>
 <div class="container-fluid px-2 mt-1">
+  <div class="d-flex justify-content-end align-items-center mb-1">
+    <button type="button" id="btnDirectContractSettings" class="btn btn-sm btn-outline-primary btn-open-contract-conditions">
+      <i class="ri-settings-4-line me-1"></i> Contract Settings (Conditions)
+    </button>
+  </div>
 
-  <div class="bs-stepper wizard-modern wizard-modern-example mt-2" id="reservationWizard">
+  <div class="bs-stepper wizard-modern wizard-modern-example mt-1" id="reservationWizard">
     <!-- Wizard Header -->
     <div class="bs-stepper-header">
       <!-- Step 1 -->

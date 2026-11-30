@@ -132,14 +132,8 @@
     <script src="<?= $_ENV['BASE_URL'] ?>user_js/rbac_ui_enforcer.js"></script>
 
 	<script>
-		document.addEventListener('DOMContentLoaded', function () {
-			const savedLogo = localStorage.getItem('selectedCompanyLogo');
-			const logo = document.getElementById('companyLogo');
-
-			if (savedLogo && logo) {
-				logo.src = savedLogo;
-			}
-		});
+		// Clear any legacy single-company logo override so both navbar logos remain visible
+		localStorage.removeItem('selectedCompanyLogo');
 
 		<?php if (!empty($_SESSION['user_id'])): ?>
 		(function() {

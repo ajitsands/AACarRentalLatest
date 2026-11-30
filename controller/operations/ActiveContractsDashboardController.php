@@ -358,7 +358,44 @@ try {
         }
     }
 
-    $companyId = $_GET['company_id'] ?? ($_SESSION['company_id'] ?? 'all');
+    $isSuperAdmin = (!empty($_SESSION['is_super_admin'])) || (($_SESSION['user_role_name'] ?? '') === 'Super Admin') || (($_SESSION['user_role_id'] ?? 0) == 3);
+    $allowedCompanyIds = [];
+    if (!$isSuperAdmin) {
+        if (!empty($_SESSION['company_json'])) {
+            $decoded = json_decode($_SESSION['company_json'], true);
+            if (is_array($decoded)) {
+                foreach ($decoded as $dc) {
+                    if (!empty($dc['ids'])) {
+                        $allowedCompanyIds[] = (int)$dc['ids'];
+                    }
+                }
+            }
+        }
+        if (empty($allowedCompanyIds) && !empty($_SESSION['user_id'])) {
+            $stU = $pdo->prepare("SELECT company_json, company_id FROM tbl_users WHERE user_id = ? LIMIT 1");
+            $stU->execute([$_SESSION['user_id']]);
+            $uRow = $stU->fetch(PDO::FETCH_ASSOC);
+            if (!empty($uRow['company_json'])) {
+                $decoded = json_decode($uRow['company_json'], true);
+                if (is_array($decoded)) {
+                    foreach ($decoded as $dc) {
+                        if (!empty($dc['ids'])) {
+                            $allowedCompanyIds[] = (int)$dc['ids'];
+                        }
+                    }
+                }
+            }
+            if (empty($allowedCompanyIds) && !empty($uRow['company_id'])) {
+                $allowedCompanyIds[] = (int)$uRow['company_id'];
+            }
+        }
+        if (empty($allowedCompanyIds) && !empty($_SESSION['company_id'])) {
+            $allowedCompanyIds[] = (int)$_SESSION['company_id'];
+        }
+        $allowedCompanyIds = array_values(array_unique(array_filter($allowedCompanyIds)));
+    }
+
+    $companyId = $_GET['company_id'] ?? 'all';
     $scope = strtolower(trim((string)($_GET['scope'] ?? 'active')));
     $statusIn = "'Rentout', 'Extended'";
     if ($scope === 'closed') {
@@ -391,6 +428,8 @@ try {
             c.extend_date,
             c.company_id,
             tc.company_name,
+            tc.badge_bg_color AS company_badge_bg,
+            tc.badge_text_color AS company_badge_text,
             cust.customer_name AS cust_db_name,
             cust.customer_mobile AS cust_db_mobile,
             cust.customer_email AS cust_db_email,
@@ -418,8 +457,19 @@ try {
 
     $params = [];
     if (!empty($companyId) && $companyId !== 'all') {
-        $sql .= " AND c.company_id = ? ";
-        $params[] = (int)$companyId;
+        $reqCompId = (int)$companyId;
+        if (!$isSuperAdmin && !empty($allowedCompanyIds) && !in_array($reqCompId, $allowedCompanyIds, true)) {
+            $placeholders = implode(',', array_fill(0, count($allowedCompanyIds), '?'));
+            $sql .= " AND c.company_id IN ({$placeholders}) ";
+            $params = array_merge($params, $allowedCompanyIds);
+        } else {
+            $sql .= " AND c.company_id = ? ";
+            $params[] = $reqCompId;
+        }
+    } elseif (!$isSuperAdmin && !empty($allowedCompanyIds)) {
+        $placeholders = implode(',', array_fill(0, count($allowedCompanyIds), '?'));
+        $sql .= " AND c.company_id IN ({$placeholders}) ";
+        $params = array_merge($params, $allowedCompanyIds);
     }
 
     $sql .= " ORDER BY c.ids DESC ";
@@ -672,7 +722,9 @@ try {
             'booking_ids'           => (int)($row['booking_ids'] ?? 0),
             'vehicle_id'            => (int)($row['vehicle_id'] ?? 0),
             'model_id'              => (int)($row['vehicle_model_id'] ?? 0),
-            'company_name'          => $row['company_name'] ?? 'Fast Link',
+            'company_name'          => $row['company_name'] ?? 'AA Car Rental',
+            'company_badge_bg'      => $row['company_badge_bg'] ?? '',
+            'company_badge_text'    => $row['company_badge_text'] ?? '',
             'customer_code'         => $row['customer_code'] ?? '',
             'customer_name'         => $row['cust_db_name'] ?: ($cust['customer_name'] ?? ($row['customer_name'] ?? 'N/A')),
             'customer_cpr'          => $row['cust_db_cpr'] ?: ($cust['customer_cr_cpr'] ?? ($cust['cpr'] ?? '-')),

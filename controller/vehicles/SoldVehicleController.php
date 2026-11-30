@@ -93,11 +93,16 @@ class SoldVehicleController
         $allowed = $this->getAllowedCompanies();
         $inQ = implode(',', array_fill(0, count($allowed), '?'));
         $sql = "
-            SELECT v.ids, v.vehicle_number, v.model_names, v.vehicle_year, v.vehicle_color,
-                   v.mileage_km, v.vehicle_status, v.company_id,
-                   COALESCE(b.brand_name, '') AS brand_name
+            SELECT v.*,
+                   COALESCE(b.brand_name, '') AS brand_name,
+                   COALESCE(cat.category_name, '') AS category_name,
+                   COALESCE(c.company_name, '') AS company_name,
+                   COALESCE(oc.company_name, '') AS outsourcing_company_name
             FROM tbl_vehicles v
             LEFT JOIN tbl_vehicle_brand b ON b.ids = v.brand_id
+            LEFT JOIN tbl_vehicle_category cat ON cat.ids = v.category_id
+            LEFT JOIN tbl_company c ON c.ids = v.company_id
+            LEFT JOIN tbl_outsourcing_companies oc ON oc.ids = v.outsourcing_company_id
             WHERE v.company_id IN ($inQ)
               AND COALESCE(v.vehicle_status, 'Available') NOT IN ('Sale Out', 'Sold', 'Rentout', 'Staff Use')
             ORDER BY v.vehicle_number ASC

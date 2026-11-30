@@ -12,7 +12,51 @@ include ROOT_PATH . '/view/envinclude.php';
 require_once ROOT_PATH . '/__db.php';
 require_once ROOT_PATH . '/pdf/print_settings_helper.php';
 
-$companyId = !empty($_SESSION['company_id']) ? (int)$_SESSION['company_id'] : 1;
+$pdoModelObj = new CommonPDOModel();
+$isSuperAdmin = (!empty($_SESSION['is_super_admin'])) || (($_SESSION['user_role_name'] ?? '') === 'Super Admin') || (($_SESSION['user_role_id'] ?? 0) == 3);
+$userId = $_SESSION['user_id'] ?? 0;
+
+$allCompanies = [];
+try {
+    $stmtComp = $pdoModelObj->selectexecuteQuery("SELECT ids, company_name FROM tbl_company WHERE status = 'Active' ORDER BY ids ASC");
+    if ($stmtComp && $stmtComp instanceof PDOStatement) {
+        $allCompanies = $stmtComp->fetchAll(PDO::FETCH_ASSOC);
+    }
+} catch (\Throwable $e) {}
+
+$allowedCompanies = [];
+if ($isSuperAdmin) {
+    $allowedCompanies = $allCompanies;
+} else {
+    if (!empty($_SESSION['company_json'])) {
+        $decoded = json_decode($_SESSION['company_json'], true);
+        if (is_array($decoded) && !empty($decoded)) {
+            $allowedCompanies = $decoded;
+        }
+    }
+    if (empty($allowedCompanies) && !empty($userId)) {
+        try {
+            $uStmt = $pdoModelObj->selectexecuteQuery("SELECT company_json, company_id FROM tbl_users WHERE user_id = :uid LIMIT 1", [':uid' => $userId]);
+            if ($uStmt && $uStmt instanceof PDOStatement) {
+                $uRow = $uStmt->fetch(PDO::FETCH_ASSOC);
+                if (!empty($uRow['company_json'])) {
+                    $decoded = json_decode($uRow['company_json'], true);
+                    if (is_array($decoded) && !empty($decoded)) {
+                        $allowedCompanies = $decoded;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {}
+    }
+}
+if (empty($allowedCompanies)) {
+    $allowedCompanies = !empty($allCompanies) ? $allCompanies : [
+        ['ids' => 1, 'company_name' => 'AA Car Rental'],
+        ['ids' => 2, 'company_name' => 'Class Rental Car']
+    ];
+}
+
+$companyId = !empty($_GET['company_id']) ? (int)$_GET['company_id'] : (int)$allowedCompanies[0]['ids'];
 $printSettings = getPrintSettings(null, $companyId);
 ?>
 <!doctype html>
@@ -49,16 +93,34 @@ $printSettings = getPrintSettings(null, $companyId);
             margin: 22px 0;
         }
         .section-card-header {
-            background: #eef3fc;
-            color: #1b3d94;
-            border-bottom: 1px solid #d0dcf5;
+            background: var(--brand-tint, #fcf1f4);
+            color: var(--brand-primary, #9b1838);
+            border-bottom: 1px solid var(--brand-border-subtle, #e8b8c8);
             font-weight: 600;
         }
+        .theme-swatch {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            border: 2px solid #ffffff;
+            box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2);
+            cursor: pointer;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+            display: inline-block;
+            padding: 0;
+        }
+        .theme-swatch:hover {
+            transform: scale(1.15);
+        }
+        .theme-swatch.active {
+            box-shadow: 0 0 0 2px #1f1b1b;
+            transform: scale(1.15);
+        }
         @media (max-width: 991.98px) {
-            .container-p-y { padding-top: 15px !important; }
+            .container-p-y { padding-top: 10px !important; }
         }
         @media (min-width: 992px) {
-            .container-p-y { padding-top: 55px !important; }
+            .container-p-y { padding-top: 44px !important; }
         }
     </style>
 </head>
@@ -72,17 +134,24 @@ $printSettings = getPrintSettings(null, $companyId);
                 <div class="content-wrapper">
                     <?php include ROOT_PATH . '/view/templates/menu.php'; ?>
 
-                    <div class="container-xxl flex-grow-1 container-p-y">
-                        <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
+                    <div class="container-fluid flex-grow-1 container-p-y">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 pb-2 gap-2" style="border-bottom: 1px solid var(--brand-border-subtle, rgba(155, 24, 56, 0.16));">
                             <div>
-                                <h4 class="fw-bold mb-1" style="color: #1b3d94;">
-                                    <i class="ri-printer-line me-1"></i> Print Header & Footer Master
+                                <h4 class="fw-bold mb-1" style="color: var(--brand-primary, #9b1838); font-size: 1.35rem; display: flex; align-items: center; gap: 0.45rem;">
+                                    <i class="ri-printer-line"></i> Print Header & Footer Master
                                 </h4>
-                                <p class="text-muted mb-0">Customize the logo, header, and footer displayed across all Fast Link print formats and PDFs.</p>
+                                <p class="text-muted mb-0">Customize the logo, header, footer, and color theme per company for all print formats and PDFs.</p>
                             </div>
-                            <div class="d-flex gap-2">
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <select id="printCompanySelect" class="form-select form-select-sm" style="width: 200px;">
+                                    <?php foreach ($allowedCompanies as $comp): ?>
+                                    <option value="<?= (int)$comp['ids'] ?>" <?= ((int)$comp['ids'] === $companyId) ? 'selected' : '' ?>>
+                                        <?= htmlspecialchars((string)$comp['company_name']) ?>
+                                    </option>
+                                    <?php endforeach; ?>
+                                </select>
                                 <button type="button" id="btnResetBlueLogo" class="btn btn-outline-primary btn-sm">
-                                    <i class="ri-refresh-line me-1"></i> Use Fast Link Blue Logo
+                                    <i class="ri-refresh-line me-1"></i> Use Default Logo
                                 </button>
                                 <button type="button" id="btnSavePrintSettings" class="btn btn-primary">
                                     <i class="ri-save-line me-1"></i> Save Settings
@@ -94,7 +163,12 @@ $printSettings = getPrintSettings(null, $companyId);
 
                         <form id="printFormatForm" enctype="multipart/form-data">
                             <input type="hidden" name="action" value="save_settings">
+                            <input type="hidden" name="company_id" id="print_company_id" value="<?= (int)$companyId ?>">
                             <input type="hidden" name="header_logo_choice" id="header_logo_choice" value="<?= htmlspecialchars($printSettings['header_logo']) ?>">
+                            <input type="hidden" name="seal_image_choice" id="seal_image_choice" value="<?= htmlspecialchars($printSettings['seal_image'] ?? '') ?>">
+                            <input type="hidden" name="signature_image_choice" id="signature_image_choice" value="<?= htmlspecialchars($printSettings['signature_image'] ?? '') ?>">
+                            <input type="hidden" name="remove_seal" id="remove_seal" value="0">
+                            <input type="hidden" name="remove_signature" id="remove_signature" value="0">
 
                             <div class="row g-4">
                                 <!-- Left Column: Customization Form -->
@@ -147,15 +221,24 @@ $printSettings = getPrintSettings(null, $companyId);
                                                     <label class="form-label" for="company_name_ar">Company Name (Arabic)</label>
                                                     <input type="text" class="form-control" id="company_name_ar" name="company_name_ar" dir="rtl" value="<?= htmlspecialchars($printSettings['company_name_ar']) ?>">
                                                 </div>
-                                                <div class="col-md-8">
+                                                <div class="col-md-7">
                                                     <label class="form-label" for="header_subtitle">Header Subtitle / Tagline / CR & VAT No</label>
                                                     <input type="text" class="form-control" id="header_subtitle" name="header_subtitle" value="<?= htmlspecialchars($printSettings['header_subtitle']) ?>">
                                                 </div>
-                                                <div class="col-md-4">
-                                                    <label class="form-label" for="accent_color">Accent Color</label>
-                                                    <div class="input-group">
+                                                <div class="col-md-5">
+                                                    <label class="form-label" for="accent_color">Print Template Color Theme</label>
+                                                    <div class="input-group mb-2">
                                                         <input type="color" class="form-control form-control-color" id="accent_color" name="accent_color" value="<?= htmlspecialchars($printSettings['accent_color']) ?>">
                                                         <input type="text" class="form-control" id="accent_color_hex" value="<?= htmlspecialchars($printSettings['accent_color']) ?>" maxlength="7">
+                                                    </div>
+                                                    <div class="d-flex flex-wrap align-items-center gap-2" id="themePresetSwatches">
+                                                        <button type="button" class="theme-swatch" data-color="#a82828" title="AA Crimson" style="background:#a82828;"></button>
+                                                        <button type="button" class="theme-swatch" data-color="#1f1b1b" title="AA Charcoal" style="background:#1f1b1b;"></button>
+                                                        <button type="button" class="theme-swatch" data-color="#381860" title="Class Royal Violet" style="background:#381860;"></button>
+                                                        <button type="button" class="theme-swatch" data-color="#a80840" title="Class Berry" style="background:#a80840;"></button>
+                                                        <button type="button" class="theme-swatch" data-color="#f07010" title="Class Amber" style="background:#f07010;"></button>
+                                                        <button type="button" class="theme-swatch" data-color="#9b1838" title="Portal Blend" style="background:#9b1838;"></button>
+                                                        <button type="button" class="theme-swatch" data-color="#1b3d94" title="Classic Navy" style="background:#1b3d94;"></button>
                                                     </div>
                                                 </div>
                                                 <div class="col-md-12">
@@ -179,7 +262,7 @@ $printSettings = getPrintSettings(null, $companyId);
                                     </div>
 
                                     <!-- Footer Details -->
-                                    <div class="card">
+                                    <div class="card mb-4">
                                         <div class="card-header section-card-header py-3 d-flex justify-content-between align-items-center">
                                             <span><i class="ri-layout-bottom-line me-1"></i> Print Footer Details</span>
                                             <div class="form-check form-switch mb-0">
@@ -200,6 +283,52 @@ $printSettings = getPrintSettings(null, $companyId);
                                                 <div class="col-12">
                                                     <label class="form-label" for="footer_note">Footer Note / Disclaimer</label>
                                                     <textarea class="form-control" id="footer_note" name="footer_note" rows="2"><?= htmlspecialchars($printSettings['footer_note']) ?></textarea>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Company Seal & Authorized Signature -->
+                                    <div class="card">
+                                        <div class="card-header section-card-header py-3">
+                                            <i class="ri-stamp-line me-1"></i> Company Seal &amp; Authorized Signature (Quotations &amp; Invoices)
+                                        </div>
+                                        <div class="card-body pt-4">
+                                            <div class="row g-4">
+                                                <div class="col-md-6">
+                                                    <label class="form-label fw-medium">Company Seal</label>
+                                                    <div class="p-3 border rounded bg-light text-center mb-2" style="min-height: 95px; display:flex; align-items:center; justify-content:center;">
+                                                        <img id="currentSealPreview"
+                                                             src="<?= !empty($printSettings['seal_rel_path']) ? ($_ENV['BASE_URL'] . htmlspecialchars($printSettings['seal_rel_path'])) : '' ?>"
+                                                             alt="Company Seal"
+                                                             style="max-height: 75px; max-width: 100%; object-fit: contain; <?= empty($printSettings['seal_rel_path']) ? 'display:none;' : '' ?>">
+                                                        <span id="noSealPlaceholder" class="text-muted small" style="<?= !empty($printSettings['seal_rel_path']) ? 'display:none;' : '' ?>">No seal uploaded</span>
+                                                    </div>
+                                                    <div class="d-flex gap-2">
+                                                        <input type="file" class="form-control form-control-sm" id="seal_file" name="seal_file" accept="image/png,image/jpeg,image/webp">
+                                                        <button type="button" class="btn btn-outline-danger btn-sm text-nowrap" id="btnClearSeal" title="Remove Seal">
+                                                            <i class="ri-delete-bin-line"></i>
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                                <div class="col-md-6">
+                                                    <label class="form-label fw-medium">Authorized Signature</label>
+                                                    <div class="p-3 border rounded bg-light text-center mb-2" style="min-height: 95px; display:flex; align-items:center; justify-content:center;">
+                                                        <img id="currentSignaturePreview"
+                                                             src="<?= !empty($printSettings['signature_rel_path']) ? ($_ENV['BASE_URL'] . htmlspecialchars($printSettings['signature_rel_path'])) : '' ?>"
+                                                             alt="Authorized Signature"
+                                                             style="max-height: 75px; max-width: 100%; object-fit: contain; <?= empty($printSettings['signature_rel_path']) ? 'display:none;' : '' ?>">
+                                                        <span id="noSignaturePlaceholder" class="text-muted small" style="<?= !empty($printSettings['signature_rel_path']) ? 'display:none;' : '' ?>">No signature uploaded</span>
+                                                    </div>
+                                                    <div class="d-flex gap-1">
+                                                        <input type="file" class="form-control form-control-sm" id="signature_file" name="signature_file" accept="image/png,image/jpeg,image/webp">
+                                                        <button type="button" class="btn btn-outline-primary btn-sm text-nowrap" id="btnDummySignature" title="Use Dummy Signature">
+                                                            <i class="ri-magic-line"></i>
+                                                        </button>
+                                                        <button type="button" class="btn btn-outline-danger btn-sm text-nowrap" id="btnClearSignature" title="Remove Signature">
+                                                            <i class="ri-delete-bin-line"></i>
+                                                        </button>
+                                                    </div>
                                                 </div>
                                             </div>
                                         </div>
@@ -246,6 +375,18 @@ $printSettings = getPrintSettings(null, $companyId);
                                                     <small>Contracts, Invoices, Cash Memos, Quotations &amp; Reports</small>
                                                 </div>
 
+                                                <!-- Preview Seal & Signature -->
+                                                <div class="d-flex justify-content-end align-items-center gap-3 mb-3">
+                                                    <img id="pvSignature"
+                                                         src="<?= !empty($printSettings['signature_rel_path']) ? ($_ENV['BASE_URL'] . htmlspecialchars($printSettings['signature_rel_path'])) : '' ?>"
+                                                         alt="Signature"
+                                                         style="max-height: 45px; max-width: 90px; object-fit: contain; <?= empty($printSettings['signature_rel_path']) ? 'display:none;' : '' ?>">
+                                                    <img id="pvSeal"
+                                                         src="<?= !empty($printSettings['seal_rel_path']) ? ($_ENV['BASE_URL'] . htmlspecialchars($printSettings['seal_rel_path'])) : '' ?>"
+                                                         alt="Seal"
+                                                         style="max-height: 50px; max-width: 90px; object-fit: contain; <?= empty($printSettings['seal_rel_path']) ? 'display:none;' : '' ?>">
+                                                </div>
+
                                                 <!-- Preview Footer -->
                                                 <div id="pvFooterWrap" class="pt-2 text-center" style="border-top: 1px solid #d0d7e5; font-size: 11px; <?= empty($printSettings['show_footer']) ? 'display:none;' : '' ?>">
                                                     <div id="pvFooterText" class="fw-semibold" style="color: <?= htmlspecialchars($printSettings['accent_color']) ?>;">
@@ -280,7 +421,12 @@ $printSettings = getPrintSettings(null, $companyId);
     <script>
     (function() {
         const baseUrl = "<?= $_ENV['BASE_URL'] ?>";
-        const blueLogoRel = "assets/img/logo_new/fastlinklogoblue.png";
+
+        function getDefaultLogoForCompany(compId) {
+            return String(compId) === '2'
+                ? 'assets/img/logo_new/logo_classic.png'
+                : 'assets/img/logo_new/logo.png';
+        }
 
         function showAlert(type, msg) {
             const el = document.getElementById('printSettingsAlert');
@@ -291,8 +437,12 @@ $printSettings = getPrintSettings(null, $companyId);
         }
 
         function updatePreview() {
-            const accent = document.getElementById('accent_color').value || '#1b3d94';
+            const accent = document.getElementById('accent_color').value || '#9b1838';
             document.getElementById('accent_color_hex').value = accent;
+
+            document.querySelectorAll('#themePresetSwatches .theme-swatch').forEach(btn => {
+                btn.classList.toggle('active', (btn.dataset.color || '').toLowerCase() === accent.toLowerCase());
+            });
 
             document.getElementById('pvHeaderWrap').style.borderBottomColor = accent;
             document.getElementById('pvCompanyName').style.color = accent;
@@ -302,7 +452,7 @@ $printSettings = getPrintSettings(null, $companyId);
             document.getElementById('pvFooterText').style.color = accent;
             document.getElementById('pvFooterTextAr').style.color = accent;
 
-            document.getElementById('pvCompanyName').textContent = document.getElementById('company_name').value || 'FAST LINK';
+            document.getElementById('pvCompanyName').textContent = document.getElementById('company_name').value || 'AA CAR RENTAL';
             document.getElementById('pvCompanyNameAr').textContent = document.getElementById('company_name_ar').value || '';
             document.getElementById('pvSubtitle').textContent = document.getElementById('header_subtitle').value || '';
 
@@ -345,6 +495,90 @@ $printSettings = getPrintSettings(null, $companyId);
             }
         });
 
+        document.querySelectorAll('#themePresetSwatches .theme-swatch').forEach(btn => {
+            btn.addEventListener('click', function() {
+                const col = this.dataset.color;
+                if (col) {
+                    document.getElementById('accent_color').value = col;
+                    document.getElementById('accent_color_hex').value = col;
+                    updatePreview();
+                }
+            });
+        });
+
+        document.getElementById('printCompanySelect').addEventListener('change', function() {
+            const compId = this.value;
+            document.getElementById('print_company_id').value = compId;
+            document.getElementById('logo_file').value = '';
+
+            fetch('/PrintFormatMasterController?action=get_settings&company_id=' + encodeURIComponent(compId))
+                .then(r => r.json())
+                .then(res => {
+                    if (res.status === 'success' && res.data) {
+                        const d = res.data;
+                        document.getElementById('company_name').value = d.company_name || '';
+                        document.getElementById('company_name_ar').value = d.company_name_ar || '';
+                        document.getElementById('header_subtitle').value = d.header_subtitle || '';
+                        document.getElementById('header_address').value = d.header_address || '';
+                        document.getElementById('header_phone').value = d.header_phone || '';
+                        document.getElementById('header_email').value = d.header_email || '';
+                        document.getElementById('header_website').value = d.header_website || '';
+                        document.getElementById('show_logo').checked = !!parseInt(d.show_logo ?? 1, 10);
+                        document.getElementById('logo_width').value = d.logo_width || 150;
+                        document.getElementById('footer_text').value = d.footer_text || '';
+                        document.getElementById('footer_text_ar').value = d.footer_text_ar || '';
+                        document.getElementById('footer_note').value = d.footer_note || '';
+                        document.getElementById('show_footer').checked = !!parseInt(d.show_footer ?? 1, 10);
+                        document.getElementById('accent_color').value = d.accent_color || '#9b1838';
+                        document.getElementById('accent_color_hex').value = d.accent_color || '#9b1838';
+
+                        const logoRel = d.logo_rel_path || getDefaultLogoForCompany(compId);
+                        document.getElementById('header_logo_choice').value = d.header_logo || logoRel;
+                        document.getElementById('currentLogoPreview').src = baseUrl + logoRel;
+                        document.getElementById('pvLogo').src = baseUrl + logoRel;
+
+                        document.getElementById('seal_file').value = '';
+                        document.getElementById('signature_file').value = '';
+                        document.getElementById('remove_seal').value = '0';
+                        document.getElementById('remove_signature').value = '0';
+                        document.getElementById('seal_image_choice').value = d.seal_image || '';
+                        document.getElementById('signature_image_choice').value = d.signature_image || '';
+
+                        const sealImg = document.getElementById('currentSealPreview');
+                        const sealPh = document.getElementById('noSealPlaceholder');
+                        const pvSeal = document.getElementById('pvSeal');
+                        if (d.seal_rel_path) {
+                            sealImg.src = baseUrl + d.seal_rel_path;
+                            sealImg.style.display = '';
+                            sealPh.style.display = 'none';
+                            if (pvSeal) { pvSeal.src = baseUrl + d.seal_rel_path; pvSeal.style.display = ''; }
+                        } else {
+                            sealImg.src = '';
+                            sealImg.style.display = 'none';
+                            sealPh.style.display = '';
+                            if (pvSeal) { pvSeal.src = ''; pvSeal.style.display = 'none'; }
+                        }
+
+                        const sigImg = document.getElementById('currentSignaturePreview');
+                        const sigPh = document.getElementById('noSignaturePlaceholder');
+                        const pvSig = document.getElementById('pvSignature');
+                        if (d.signature_rel_path) {
+                            sigImg.src = baseUrl + d.signature_rel_path;
+                            sigImg.style.display = '';
+                            sigPh.style.display = 'none';
+                            if (pvSig) { pvSig.src = baseUrl + d.signature_rel_path; pvSig.style.display = ''; }
+                        } else {
+                            sigImg.src = '';
+                            sigImg.style.display = 'none';
+                            sigPh.style.display = '';
+                            if (pvSig) { pvSig.src = ''; pvSig.style.display = 'none'; }
+                        }
+                        updatePreview();
+                    }
+                })
+                .catch(err => showAlert('danger', 'Failed to load company print settings: ' + err.message));
+        });
+
         document.getElementById('logo_file').addEventListener('change', function() {
             if (this.files && this.files[0]) {
                 const reader = new FileReader();
@@ -354,6 +588,75 @@ $printSettings = getPrintSettings(null, $companyId);
                 };
                 reader.readAsDataURL(this.files[0]);
             }
+        });
+
+        document.getElementById('seal_file').addEventListener('change', function() {
+            if (this.files && this.files[0]) {
+                document.getElementById('remove_seal').value = '0';
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const img = document.getElementById('currentSealPreview');
+                    img.src = e.target.result;
+                    img.style.display = '';
+                    document.getElementById('noSealPlaceholder').style.display = 'none';
+                    const pv = document.getElementById('pvSeal');
+                    if (pv) { pv.src = e.target.result; pv.style.display = ''; }
+                };
+                reader.readAsDataURL(this.files[0]);
+            }
+        });
+
+        document.getElementById('signature_file').addEventListener('change', function() {
+            if (this.files && this.files[0]) {
+                document.getElementById('remove_signature').value = '0';
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const img = document.getElementById('currentSignaturePreview');
+                    img.src = e.target.result;
+                    img.style.display = '';
+                    document.getElementById('noSignaturePlaceholder').style.display = 'none';
+                    const pv = document.getElementById('pvSignature');
+                    if (pv) { pv.src = e.target.result; pv.style.display = ''; }
+                };
+                reader.readAsDataURL(this.files[0]);
+            }
+        });
+
+        document.getElementById('btnClearSeal').addEventListener('click', function() {
+            document.getElementById('seal_file').value = '';
+            document.getElementById('seal_image_choice').value = '';
+            document.getElementById('remove_seal').value = '1';
+            const img = document.getElementById('currentSealPreview');
+            img.src = '';
+            img.style.display = 'none';
+            document.getElementById('noSealPlaceholder').style.display = '';
+            const pv = document.getElementById('pvSeal');
+            if (pv) { pv.src = ''; pv.style.display = 'none'; }
+        });
+
+        document.getElementById('btnDummySignature').addEventListener('click', function() {
+            const dummyPath = 'assets/img/logo/dummy_signature.png';
+            document.getElementById('signature_file').value = '';
+            document.getElementById('signature_image_choice').value = dummyPath;
+            document.getElementById('remove_signature').value = '0';
+            const img = document.getElementById('currentSignaturePreview');
+            img.src = baseUrl + dummyPath;
+            img.style.display = '';
+            document.getElementById('noSignaturePlaceholder').style.display = 'none';
+            const pv = document.getElementById('pvSignature');
+            if (pv) { pv.src = baseUrl + dummyPath; pv.style.display = ''; }
+        });
+
+        document.getElementById('btnClearSignature').addEventListener('click', function() {
+            document.getElementById('signature_file').value = '';
+            document.getElementById('signature_image_choice').value = '';
+            document.getElementById('remove_signature').value = '1';
+            const img = document.getElementById('currentSignaturePreview');
+            img.src = '';
+            img.style.display = 'none';
+            document.getElementById('noSignaturePlaceholder').style.display = '';
+            const pv = document.getElementById('pvSignature');
+            if (pv) { pv.src = ''; pv.style.display = 'none'; }
         });
 
         document.getElementById('btnSavePrintSettings').addEventListener('click', function() {
@@ -369,10 +672,16 @@ $printSettings = getPrintSettings(null, $companyId);
             .then(res => {
                 btn.disabled = false;
                 if (res.status === 'success') {
-                    if (res.data && res.data.logo_rel_path) {
-                        document.getElementById('header_logo_choice').value = res.data.logo_rel_path;
-                        document.getElementById('currentLogoPreview').src = baseUrl + res.data.logo_rel_path;
-                        document.getElementById('pvLogo').src = baseUrl + res.data.logo_rel_path;
+                    if (res.data) {
+                        if (res.data.logo_rel_path) {
+                            document.getElementById('header_logo_choice').value = res.data.logo_rel_path;
+                            document.getElementById('currentLogoPreview').src = baseUrl + res.data.logo_rel_path;
+                            document.getElementById('pvLogo').src = baseUrl + res.data.logo_rel_path;
+                        }
+                        document.getElementById('seal_image_choice').value = res.data.seal_image || '';
+                        document.getElementById('signature_image_choice').value = res.data.signature_image || '';
+                        document.getElementById('remove_seal').value = '0';
+                        document.getElementById('remove_signature').value = '0';
                     }
                     showAlert('success', res.message || 'Settings saved successfully.');
                 } else {
@@ -386,13 +695,16 @@ $printSettings = getPrintSettings(null, $companyId);
         });
 
         document.getElementById('btnResetBlueLogo').addEventListener('click', function() {
+            const compId = document.getElementById('print_company_id').value || '1';
+            const defLogo = getDefaultLogoForCompany(compId);
             document.getElementById('logo_file').value = '';
-            document.getElementById('header_logo_choice').value = blueLogoRel;
-            document.getElementById('currentLogoPreview').src = baseUrl + blueLogoRel;
-            document.getElementById('pvLogo').src = baseUrl + blueLogoRel;
+            document.getElementById('header_logo_choice').value = defLogo;
+            document.getElementById('currentLogoPreview').src = baseUrl + defLogo;
+            document.getElementById('pvLogo').src = baseUrl + defLogo;
 
             const fd = new FormData();
             fd.append('action', 'reset_logo');
+            fd.append('company_id', compId);
             fetch('/PrintFormatMasterController', { method: 'POST', body: fd })
                 .then(r => r.json())
                 .then(res => {

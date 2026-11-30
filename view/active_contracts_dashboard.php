@@ -11,6 +11,89 @@ if (!isset($_SESSION['user_id']) || empty($_SESSION['user_id'])) {
 include ROOT_PATH . '/view/envinclude.php';
 $isContractListMode = !empty($isContractListMode);
 $contractListVal = $this->encryption->encrypt('3,3-4');
+
+// Company Access Privilege Resolution
+$pdoModelObj = new CommonPDOModel();
+$isSuperAdmin = (!empty($_SESSION['is_super_admin'])) || (($_SESSION['user_role_name'] ?? '') === 'Super Admin') || (($_SESSION['user_role_id'] ?? 0) == 3);
+$userId = $_SESSION['user_id'] ?? 0;
+
+$allCompanies = [];
+try {
+    $stmtComp = $pdoModelObj->selectexecuteQuery("SELECT ids, company_name FROM tbl_company WHERE status = 'Active' ORDER BY ids ASC");
+    if ($stmtComp && $stmtComp instanceof PDOStatement) {
+        $allCompanies = $stmtComp->fetchAll(PDO::FETCH_ASSOC);
+    }
+} catch (\Throwable $e) {}
+
+$allowedCompanies = [];
+if ($isSuperAdmin) {
+    $allowedCompanies = $allCompanies;
+} else {
+    if (!empty($_SESSION['company_json'])) {
+        $decoded = json_decode($_SESSION['company_json'], true);
+        if (is_array($decoded) && !empty($decoded)) {
+            $allowedCompanies = $decoded;
+        }
+    }
+    if (empty($allowedCompanies) && !empty($userId)) {
+        try {
+            $uStmt = $pdoModelObj->selectexecuteQuery("SELECT company_json, company_id FROM tbl_users WHERE user_id = :uid LIMIT 1", [':uid' => $userId]);
+            if ($uStmt && $uStmt instanceof PDOStatement) {
+                $uRow = $uStmt->fetch(PDO::FETCH_ASSOC);
+                if (!empty($uRow['company_json'])) {
+                    $decoded = json_decode($uRow['company_json'], true);
+                    if (is_array($decoded) && !empty($decoded)) {
+                        $allowedCompanies = $decoded;
+                    }
+                }
+                if (empty($allowedCompanies) && !empty($uRow['company_id'])) {
+                    foreach ($allCompanies as $ac) {
+                        if (strval($ac['ids']) === strval($uRow['company_id'])) {
+                            $allowedCompanies[] = $ac;
+                            break;
+                        }
+                    }
+                }
+            }
+        } catch (\Throwable $e) {}
+    }
+    if (empty($allowedCompanies) && !empty($_SESSION['company_id'])) {
+        foreach ($allCompanies as $ac) {
+            if (strval($ac['ids']) === strval($_SESSION['company_id'])) {
+                $allowedCompanies[] = $ac;
+                break;
+            }
+        }
+    }
+}
+
+if (empty($allowedCompanies)) {
+    $allowedCompanies = !empty($allCompanies) ? $allCompanies : [['ids' => '1', 'company_name' => 'AA Car Rental']];
+}
+
+$hasMultipleCompanies = count($allowedCompanies) > 1;
+$defaultCompanyValue  = $hasMultipleCompanies ? 'all' : strval($allowedCompanies[0]['ids']);
+
+require_once ROOT_PATH . '/pdf/print_settings_helper.php';
+$printSettingsMap = [];
+foreach ($allowedCompanies as $compItem) {
+    $cidKey = strval($compItem['ids']);
+    $ps = getPrintSettings(null, (int)$compItem['ids']);
+    $printSettingsMap[$cidKey] = [
+        'company_name'    => $ps['company_name'] ?? '',
+        'company_name_ar' => $ps['company_name_ar'] ?? '',
+        'header_subtitle' => $ps['header_subtitle'] ?? '',
+        'contact_line'    => buildPrintContactLine($ps),
+        'show_logo'       => !empty($ps['show_logo']),
+        'logo_width'      => (int)($ps['logo_width'] ?? 150),
+        'logo_base64'     => $ps['logo_base64'] ?? '',
+        'show_footer'     => !empty($ps['show_footer']),
+        'footer_text'     => $ps['footer_text'] ?? '',
+        'footer_text_ar'  => $ps['footer_text_ar'] ?? '',
+        'footer_note'     => $ps['footer_note'] ?? '',
+        'accent_color'    => $ps['accent_color'] ?? '#9b1838',
+    ];
+}
 ?>
 <!doctype html>
 <html
@@ -63,7 +146,7 @@ $contractListVal = $this->encryption->encrypt('3,3-4');
             .container-p-y { padding-top: 55px !important; }
         }
         .custom-modal-header {
-            background: linear-gradient(135deg, #1b3d94, #153075);
+            background: var(--brand-nav-gradient, linear-gradient(135deg, #1f1b1b, #381860, #9b1838)) !important;
             color: #fff !important;
             border-bottom: none;
         }
@@ -222,6 +305,16 @@ $contractListVal = $this->encryption->encrypt('3,3-4');
                             <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2 py-3">
                                 <h5 class="mb-0 fw-semibold" id="activeTableTitle" style="color: #1b3d94;"><?= $isContractListMode ? 'All Contracts List' : 'Active Contracts List' ?></h5>
                                 <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <select id="companyFilter" class="form-select form-select-sm" style="width: 190px;" <?= !$hasMultipleCompanies ? 'disabled' : '' ?>>
+                                        <?php if ($hasMultipleCompanies): ?>
+                                        <option value="all" selected>All Companies</option>
+                                        <?php endif; ?>
+                                        <?php foreach ($allowedCompanies as $comp): ?>
+                                        <option value="<?= htmlspecialchars((string)$comp['ids']) ?>" <?= (!$hasMultipleCompanies && strval($comp['ids']) === $defaultCompanyValue) ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars((string)$comp['company_name']) ?>
+                                        </option>
+                                        <?php endforeach; ?>
+                                    </select>
                                     <select id="contractScopeFilter" class="form-select form-select-sm" style="width: 190px;">
                                         <option value="all" <?= $isContractListMode ? 'selected' : '' ?>>All Contracts</option>
                                         <option value="active" <?= !$isContractListMode ? 'selected' : '' ?>>Active Contracts</option>
@@ -688,6 +781,8 @@ $contractListVal = $this->encryption->encrypt('3,3-4');
     <script>
     (function() {
         const contractListBaseUrl = '/ContractList?val=<?= urlencode($contractListVal) ?>';
+        const printSettingsMap = <?= json_encode($printSettingsMap, JSON_UNESCAPED_UNICODE) ?>;
+        const baseUrl = "<?= $_ENV['BASE_URL'] ?>";
         let allContracts = [];
         let dt = null;
         let currentAgreementNo = '';
@@ -748,12 +843,20 @@ $contractListVal = $this->encryption->encrypt('3,3-4');
                                 const statusBadge = (typeof window.getContractStatusBadgeHtml === 'function')
                                     ? window.getContractStatusBadgeHtml(row.status, 'mt-1')
                                     : `<span class="badge ${String(row.status).toLowerCase() === 'extended' ? 'bg-label-info' : 'bg-label-success'} mt-1">${escapeHtml(row.status)}</span>`;
+                                const compName = row.company_name || '';
+                                const isClassComp = compName.toLowerCase().includes('class');
+                                const badgeBg = row.company_badge_bg || (isClassComp ? '#f3e8ff' : '#fff4e5');
+                                const badgeFg = row.company_badge_text || (isClassComp ? '#381860' : '#b43c00');
+                                const compBadgeStyle = `background-color: ${escapeHtml(badgeBg)}; color: ${escapeHtml(badgeFg)}; border: 1px solid ${escapeHtml(badgeFg)};`;
+                                const companyBadge = compName
+                                    ? `<span class="badge mt-1 ms-1" style="${compBadgeStyle}"><i class="ri-building-2-line me-1"></i>${escapeHtml(compName)}</span>`
+                                    : '';
                                 return `
-                                    <a href="javascript:void(0);" class="fw-semibold qv-trigger d-block" data-id="${row.id}" style="color: #1b3d94;">
+                                    <a href="javascript:void(0);" class="fw-semibold qv-trigger d-block" data-id="${row.id}" style="color: var(--brand-primary, #9b1838);">
                                         ${escapeHtml(v)}
                                     </a>
                                     ${row.booking_no ? `<div class="small text-muted">${escapeHtml(row.booking_no)}</div>` : ''}
-                                    ${statusBadge}
+                                    <div class="d-flex flex-wrap align-items-center gap-1">${statusBadge}${companyBadge}</div>
                                 `;
                             }
                         },
@@ -897,6 +1000,7 @@ $contractListVal = $this->encryption->encrypt('3,3-4');
 
         function loadActiveContracts() {
             const scope = $('#contractScopeFilter').val() || 'active';
+            const companyId = $('#companyFilter').val() || '<?= htmlspecialchars($defaultCompanyValue, ENT_QUOTES) ?>';
             const titleMap = {
                 active: 'Active Contracts List',
                 closed: 'Closed & Previous Contracts',
@@ -905,7 +1009,7 @@ $contractListVal = $this->encryption->encrypt('3,3-4');
             };
             $('#activeTableTitle').text(titleMap[scope] || 'Active Contracts List');
 
-            fetch('/ActiveContractsDashboardController?scope=' + encodeURIComponent(scope))
+            fetch('/ActiveContractsDashboardController?scope=' + encodeURIComponent(scope) + '&company_id=' + encodeURIComponent(companyId))
                 .then(r => r.json())
                 .then(res => {
                     if (res.status !== 'success') {
@@ -935,6 +1039,11 @@ $contractListVal = $this->encryption->encrypt('3,3-4');
 
         $('#activeSearchInput').on('input', renderFilteredTable);
         $('#btnRefreshActive').on('click', loadActiveContracts);
+        $('#companyFilter').on('change', function() {
+            currentKpiFilter = 'all';
+            $('.kpi-card').removeClass('active-filter');
+            loadActiveContracts();
+        });
         $('#contractScopeFilter').on('change', function() {
             currentKpiFilter = 'all';
             $('.kpi-card').removeClass('active-filter');
@@ -990,6 +1099,58 @@ $contractListVal = $this->encryption->encrypt('3,3-4');
                 return;
             }
             const title = $('#activeTableTitle').text() || 'Contracts List';
+            const selectedCompId = $('#companyFilter').val() || 'all';
+            const ps = (selectedCompId !== 'all' && printSettingsMap[selectedCompId]) ? printSettingsMap[selectedCompId] : null;
+            const accent = ps ? (ps.accent_color || '#9b1838') : '#9b1838';
+
+            let headerHtml = '';
+            if (ps) {
+                const logoTag = (ps.show_logo && ps.logo_base64)
+                    ? `<img src="data:image/png;base64,${ps.logo_base64}" style="max-height:56px;max-width:${ps.logo_width || 150}px;object-fit:contain;">`
+                    : '';
+                headerHtml = `
+                    <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid ${accent};padding-bottom:10px;margin-bottom:12px;">
+                        <div style="display:flex;align-items:center;gap:12px;">
+                            ${logoTag}
+                            <div>
+                                <h2 style="color:${accent};margin:0;font-size:16px;">${escapeHtml(ps.company_name)} ${ps.company_name_ar ? '<span style="font-size:13px;">' + escapeHtml(ps.company_name_ar) + '</span>' : ''}</h2>
+                                ${ps.header_subtitle ? `<div style="color:#475569;font-size:10px;font-weight:600;">${escapeHtml(ps.header_subtitle)}</div>` : ''}
+                                ${ps.contact_line ? `<div style="color:#64748b;font-size:9px;">${escapeHtml(ps.contact_line)}</div>` : ''}
+                            </div>
+                        </div>
+                        <div style="text-align:right;">
+                            <div style="color:${accent};font-weight:700;font-size:13px;text-transform:uppercase;">${escapeHtml(title)}</div>
+                            <div style="color:#64748b;font-size:9px;">Generated: ${new Date().toLocaleString()} | Records: ${rows.length}</div>
+                        </div>
+                    </div>`;
+            } else {
+                headerHtml = `
+                    <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid ${accent};padding-bottom:10px;margin-bottom:12px;">
+                        <div style="display:flex;align-items:center;gap:10px;">
+                            <img src="${baseUrl}assets/img/logo_new/logo.png" style="max-height:46px;object-fit:contain;">
+                            <img src="${baseUrl}assets/img/logo_new/logo_classic.png" style="max-height:46px;object-fit:contain;">
+                            <div>
+                                <h2 style="color:${accent};margin:0;font-size:16px;">Car Rental Portal</h2>
+                                <div style="color:#64748b;font-size:9px;">All Companies Consolidated Report</div>
+                            </div>
+                        </div>
+                        <div style="text-align:right;">
+                            <div style="color:${accent};font-weight:700;font-size:13px;text-transform:uppercase;">${escapeHtml(title)}</div>
+                            <div style="color:#64748b;font-size:9px;">Generated: ${new Date().toLocaleString()} | Records: ${rows.length}</div>
+                        </div>
+                    </div>`;
+            }
+
+            let footerHtml = '';
+            if (ps && ps.show_footer) {
+                footerHtml = `
+                    <div style="margin-top:14px;padding-top:8px;border-top:1px solid #cbd5e1;text-align:center;font-size:9px;">
+                        ${ps.footer_text ? `<div style="color:${accent};font-weight:600;">${escapeHtml(ps.footer_text)}</div>` : ''}
+                        ${ps.footer_text_ar ? `<div style="color:${accent};">${escapeHtml(ps.footer_text_ar)}</div>` : ''}
+                        ${ps.footer_note ? `<div style="color:#64748b;margin-top:2px;">${escapeHtml(ps.footer_note)}</div>` : ''}
+                    </div>`;
+            }
+
             let totRec = 0, totBase = 0, totOv = 0, totVal = 0;
             const trs = rows.map((r, idx) => {
                 const rec = Number(r.received_amount || 0);
@@ -999,7 +1160,7 @@ $contractListVal = $this->encryption->encrypt('3,3-4');
                 totRec += rec; totBase += base; totOv += ov; totVal += val;
                 return `<tr>
                     <td>${idx + 1}</td>
-                    <td><b>${escapeHtml(r.agreement_no || '')}</b><br><small>${escapeHtml(r.status || '')}</small></td>
+                    <td><b>${escapeHtml(r.agreement_no || '')}</b><br><small>${escapeHtml(r.status || '')}</small>${r.company_name ? '<br><small style="color:' + accent + ';">' + escapeHtml(r.company_name) + '</small>' : ''}</td>
                     <td>${escapeHtml(r.customer_name || '')}<br><small>${escapeHtml(r.customer_phone || '')}</small></td>
                     <td><b>${escapeHtml(r.vehicle_no || '')}</b><br><small>${escapeHtml(r.vehicle_model || '')}</small></td>
                     <td>${escapeHtml(formatDateTime(r.start_date))}<br>to ${escapeHtml(formatDateTime(r.end_date))}${r.is_overdue ? '<br><b style="color:#dc2626">Overdue ' + (r.overdue_days || 0) + 'd</b>' : ''}</td>
@@ -1016,15 +1177,12 @@ $contractListVal = $this->encryption->encrypt('3,3-4');
                 <style>
                     @page { size: A4 landscape; margin: 10mm; }
                     body { font-family: Arial, sans-serif; font-size: 11px; color: #1e293b; }
-                    h2 { color: #1b3d94; margin: 0 0 4px 0; }
-                    .meta { color: #64748b; margin-bottom: 10px; font-size: 10px; }
                     table { width: 100%; border-collapse: collapse; }
                     th, td { border: 1px solid #cbd5e1; padding: 5px 6px; vertical-align: top; }
-                    th { background: #1b3d94; color: #fff; text-align: left; }
-                    tfoot td { background: #f1f5f9; font-weight: bold; }
+                    th { background: ${accent}; color: #fff; text-align: left; }
+                    tfoot td { background: #f8fafc; font-weight: bold; border-top: 2px solid ${accent}; }
                 </style></head><body>
-                <h2>${escapeHtml(title)}</h2>
-                <div class="meta">Generated on: ${new Date().toLocaleString()} | Total Records: ${rows.length}</div>
+                ${headerHtml}
                 <table>
                     <thead><tr>
                         <th>#</th><th>Agreement</th><th>Customer</th><th>Vehicle</th><th>Period</th>
@@ -1040,6 +1198,7 @@ $contractListVal = $this->encryption->encrypt('3,3-4');
                         <td style="text-align:right">${totVal.toFixed(3)}</td>
                     </tr></tfoot>
                 </table>
+                ${footerHtml}
                 <script>window.onload = function(){ window.print(); };<\/script>
                 </body></html>`);
             w.document.close();

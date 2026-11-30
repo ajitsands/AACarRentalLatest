@@ -55,9 +55,9 @@ $rfPrintSettings = getPrintSettings(null, $rfCompanyId);
             padding-bottom: 6px !important;
         }
         #refundTable > thead > tr > th {
-            background: #eef3fc !important;
-            color: #1b3d94 !important;
-            border-bottom: 2px solid #1b3d94 !important;
+            background: var(--brand-tint, #fcf1f4) !important;
+            color: var(--brand-primary, #9b1838) !important;
+            border-bottom: 2px solid var(--brand-primary, #9b1838) !important;
             font-weight: 600;
             text-transform: uppercase;
         }
@@ -108,7 +108,41 @@ $rfPrintSettings = getPrintSettings(null, $rfCompanyId);
     </script>
 
     <script>
+    function syncRefundCompanyBadge() {
+        const $sel = $('#company_id');
+        const $opt = $sel.find('option:selected');
+        const compCode = String($sel.val() || '');
+        const compId = String($opt.data('id') || '');
+        const compName = $.trim($opt.data('name') || $opt.text() || '');
+        if (compCode) {
+            const bg = $opt.data('badge-bg') || (compId === '2' ? '#ede9fe' : '#fee2e2');
+            const txt = $opt.data('badge-text') || (compId === '2' ? '#5b21b6' : '#991b1b');
+            $('#refundCompanyBadgeSlot').html(`<span class="badge" style="background-color:${bg};color:${txt};">${$('<div>').text(compName).html()}</span>`);
+        } else {
+            $('#refundCompanyBadgeSlot').empty();
+        }
+    }
+
+    function updateRefundCustomerMeta(custType, custAcct, custPhone, custCpr, custCode) {
+        $('#customer_type_display').val(custType || '');
+        $('#customer_account_display').val(custAcct || '');
+        $('#customer_phone_display').val(custPhone || '');
+        $('#customer_cpr_display').val(custCpr || '');
+        let badges = '';
+        if (custType) {
+            badges += `<span class="badge bg-label-primary">${$('<div>').text(custType).html()}</span>`;
+        }
+        if (custAcct) {
+            badges += `<span class="badge bg-label-info">${$('<div>').text(custAcct).html()}</span>`;
+        }
+        if (custCode) {
+            badges += `<span class="badge bg-label-secondary">${$('<div>').text(custCode).html()}</span>`;
+        }
+        $('#refundCustomerMetaBadges').html(badges);
+    }
+
     $(document).ready(function() {
+        syncRefundCompanyBadge();
         $('#selectCustomerFromSelect2').select2({
             placeholder: 'Search customer by name, mobile or cpr/cr',
             allowClear: true,
@@ -142,7 +176,9 @@ $rfPrintSettings = getPrintSettings(null, $rfCompanyId);
                             customer_email: item.customer_email,
                             customer_code: item.customer_code,
                             customer_attn: item.customer_attn,
-                            customer_cr_cpr: item.customer_cr_cpr
+                            customer_cr_cpr: item.customer_cr_cpr,
+                            customer_type: item.customer_type || '',
+                            account_name: item.account_name || ''
                         }))
                     };
                 },
@@ -154,9 +190,11 @@ $rfPrintSettings = getPrintSettings(null, $rfCompanyId);
 
         function formatCustomer(customer) {
             if (!customer.id) return customer.text;
+            const extra = [customer.customer_type, customer.account_name].filter(Boolean).join(' • ');
             return $(`
                 <div>
                     <strong>${customer.customer_name} | ${customer.customer_mobile} | ${customer.customer_cr_cpr}</strong>
+                    ${extra ? `<div class="small text-muted">${extra}</div>` : ''}
                 </div>
             `);
         }
@@ -169,17 +207,27 @@ $rfPrintSettings = getPrintSettings(null, $rfCompanyId);
             let data = e.params.data;
             $('#customer_code').val(data.customer_code).trigger('change');
             $('#agreement_no').val(null).trigger('change');
+            updateRefundCustomerMeta(
+                data.customer_type || '',
+                data.account_name || data.customer_account_name || '',
+                data.customer_mobile || '',
+                data.customer_cr_cpr || '',
+                data.customer_code || ''
+            );
         });
 
         $('#selectCustomerFromSelect2').on('select2:clear', function () {
             $('#customer_code').val('').trigger('change');
             $('#agreement_no').val(null).trigger('change');
+            updateRefundCustomerMeta('', '', '', '', '');
         });
 
         $('#company_id').on('change', function() {
+            syncRefundCompanyBadge();
             $('#selectCustomerFromSelect2').val(null).trigger('change');
             $('#customer_code').val('').trigger('change');
             $('#agreement_no').val(null).trigger('change');
+            updateRefundCustomerMeta('', '', '', '', '');
         });
 
         $('#agreement_no').select2({
@@ -461,8 +509,11 @@ $rfPrintSettings = getPrintSettings(null, $rfCompanyId);
                     setupDropdown('dropdownContent', 'success', r.message, 'click');
                     loadRefunds();
                     $('#refundForm')[0].reset();
+                    $('#selectCustomerFromSelect2').val(null).trigger('change');
                     $('#customer_code').val(null).trigger('change');
                     $('#agreement_no').val(null).trigger('change');
+                    updateRefundCustomerMeta('', '', '', '', '');
+                    syncRefundCompanyBadge();
                 } else {
                     setupDropdown('dropdownContent', 'error', r.message, 'click');
                 }
@@ -506,7 +557,13 @@ $rfPrintSettings = getPrintSettings(null, $rfCompanyId);
             let html = '';
             r.data.forEach(function(item) {
                 let formattedDate = fmtFriendlyDate(item.date, false);
-                let companyBadge = item.company_name ? `<span class="badge bg-label-primary">${item.company_name}</span>` : '';
+                let companyBadge = '';
+                if (item.company_name) {
+                    const cIdInt = parseInt(item.company_id || 0, 10);
+                    const bg = item.badge_bg_color || (cIdInt === 2 ? '#ede9fe' : '#fee2e2');
+                    const txt = item.badge_text_color || (cIdInt === 2 ? '#5b21b6' : '#991b1b');
+                    companyBadge = `<span class="badge" style="background-color:${bg};color:${txt};">${$('<div>').text(item.company_name).html()}</span>`;
+                }
                 let statusBadgeCls = item.status === 'Approved' ? 'bg-label-success' : (item.status === 'Rejected' ? 'bg-label-danger' : 'bg-label-warning');
                 let statusBadge = `<span class="badge ${statusBadgeCls}">${item.status}</span>`;
 
@@ -520,7 +577,7 @@ $rfPrintSettings = getPrintSettings(null, $rfCompanyId);
                 let cStatusBadge = item.is_returned
                     ? `<span class="badge bg-label-secondary mt-1">Returned</span>`
                     : `<span class="badge bg-label-success mt-1">${item.contract_status || 'Active'}</span>`;
-                let agreeHtml = `<a href="javascript:void(0);" onclick="openAgreementPrint('${(item.agreement_no || '').replace(/'/g, "\\'")}')" class="fw-semibold d-block" style="color: #1b3d94;">${item.agreement_no || '-'}</a>`;
+                let agreeHtml = `<a href="javascript:void(0);" onclick="openAgreementPrint('${(item.agreement_no || '').replace(/'/g, "\\'")}')" class="fw-semibold d-block" style="color: var(--brand-primary, #9b1838);">${item.agreement_no || '-'}</a>`;
                 if (item.booking_no) {
                     agreeHtml += `<div class="small text-muted">${item.booking_no}</div>`;
                 }
@@ -624,8 +681,11 @@ $rfPrintSettings = getPrintSettings(null, $rfCompanyId);
 
         const { jsPDF } = window.jspdf;
         const doc = new jsPDF('l', 'pt', 'a4');
-        const ps = window.REFUND_PRINT_SETTINGS || {};
-        const accentRgb = hexToRgbArray(ps.accent_color, [27, 61, 148]);
+        const selectedCompId = $('#filter_company_id').val() || 'all';
+        const ps = (typeof window.getReportPrintSettings === 'function')
+            ? window.getReportPrintSettings(selectedCompId, window.REFUND_PRINT_SETTINGS || {})
+            : (window.REFUND_PRINT_SETTINGS || {});
+        const accentRgb = hexToRgbArray(ps.accent_color, [155, 24, 56]);
         const pageWidth = doc.internal.pageSize.getWidth();
         const pageHeight = doc.internal.pageSize.getHeight();
         const marginX = 32;
@@ -646,30 +706,9 @@ $rfPrintSettings = getPrintSettings(null, $rfCompanyId);
             alternateRowStyles: { fillColor: [248, 250, 253] },
             margin: { top: 96, left: marginX, right: marginX, bottom: 50 },
             didDrawPage: function (data) {
-                if (showLogo && imgData) {
-                    try { doc.addImage(imgData, 'PNG', marginX, 18, logoW, logoH); } catch (e) {}
+                if (typeof window.drawJsPdfReportHeader === 'function') {
+                    window.drawJsPdfReportHeader(doc, ps, marginX, pageWidth, accentRgb);
                 }
-                doc.setFont('helvetica', 'bold');
-                doc.setFontSize(15);
-                doc.setTextColor(accentRgb[0], accentRgb[1], accentRgb[2]);
-                doc.text(String(ps.company_name || 'FAST LINK CAR RENTAL'), pageWidth / 2, 30, { align: 'center' });
-
-                doc.setFont('helvetica', 'normal');
-                doc.setFontSize(9);
-                doc.setTextColor(80, 90, 105);
-                if (ps.header_subtitle) doc.text(String(ps.header_subtitle), pageWidth / 2, 43, { align: 'center' });
-                if (ps.header_address) doc.text(String(ps.header_address), pageWidth / 2, 55, { align: 'center' });
-
-                doc.setFontSize(8);
-                let rightX = pageWidth - marginX;
-                let rightY = 26;
-                if (ps.header_phone) { doc.text('Tel: ' + String(ps.header_phone), rightX, rightY, { align: 'right' }); rightY += 11; }
-                if (ps.header_email) { doc.text(String(ps.header_email), rightX, rightY, { align: 'right' }); rightY += 11; }
-                if (ps.header_website) { doc.text(String(ps.header_website), rightX, rightY, { align: 'right' }); }
-
-                doc.setDrawColor(accentRgb[0], accentRgb[1], accentRgb[2]);
-                doc.setLineWidth(1.2);
-                doc.line(marginX, 68, pageWidth - marginX, 68);
 
                 if (data.pageNumber === 1) {
                     doc.setFont('helvetica', 'bold');

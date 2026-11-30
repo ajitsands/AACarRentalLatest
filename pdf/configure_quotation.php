@@ -173,7 +173,7 @@
     <div class="container">
         <div class="card">
             <div class="header">
-                <img src="../assets/img/logo_new/fastlinklogoblue.png" width="80%" alt="FAST LINK">
+                <img src="../assets/img/logo_new/logo.png" width="80%" alt="FAST LINK">
                 <h1>Quotation Configurator</h1>
                 <p>Adjust parameters to generate a professional PDF in a new tab.</p>
             </div>

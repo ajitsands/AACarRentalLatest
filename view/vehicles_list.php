@@ -364,8 +364,12 @@ $('[data-bs-toggle="tooltip"]').tooltip();
 
             { data: 'model_names' ,
                  render: function (data, type, row, meta) {
-                     let html = `<span class="small fw-bold">${data || ''}</span>`;
-                     html += `<small class="d-block text-success mt-1 lh-1"><i class="ri ri-building-4-line align-middle"></i> Reg Co: ${row.ownership_company || 'N/A'}</small>`;
+                     let html = `<span class="small fw-bold d-block">${data || ''}</span>`;
+                     if (typeof window.renderCompanyBadgeHtml === 'function') {
+                         html += window.renderCompanyBadgeHtml(row.ownership_company, row.company_id, 'mt-1');
+                     } else {
+                         html += `<small class="d-block text-success mt-1 lh-1"><i class="ri ri-building-4-line align-middle"></i> Reg Co: ${row.ownership_company || 'N/A'}</small>`;
+                     }
                      return html;
                 }
             },

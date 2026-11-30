@@ -10,8 +10,8 @@ $isSingleCompany = count($allowedCompanies) <= 1;
 ?>
 <div id="vehicleExpiryAlertBanner" class="mb-3" style="display:none;"></div>
 <div class="card mb-4" id="vehicleInsuranceContainer">
-    <div class="card-header custom-modal-header d-flex justify-content-between align-items-center">
-        <h5 class="mb-0 text-white">Vehicle Insurance & Passings</h5>
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <h5 class="mb-0">Vehicle Insurance & Passings</h5>
     </div>
     
     <div class="card-body mt-3">
@@ -45,12 +45,12 @@ $isSingleCompany = count($allowedCompanies) <= 1;
 
         <div class="table-responsive">
             <table class="table table-bordered table-hover" id="insuranceTable" style="width:100%">
-                <thead style="background: linear-gradient(135deg, #1b3d94, #153075); color: white;">
+                <thead>
                     <tr>
-                        <th style="color: white;">Vehicle Details</th>
-                        <th style="color: white;">Next Insurance</th>
-                        <th style="color: white;">Next Passing</th>
-                        <th style="color: white;">Actions</th>
+                        <th>Vehicle Details</th>
+                        <th>Next Insurance</th>
+                        <th>Next Passing</th>
+                        <th>Actions</th>
                     </tr>
                 </thead>
                 <tbody>

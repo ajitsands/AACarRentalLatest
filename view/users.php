@@ -464,13 +464,20 @@ include ROOT_PATH . '/view/envinclude.php';
 
     success: function(response) {
 
-        let companies = response.data;
+        let companies = response.data || [];
+        window.companyBadgeMap = {};
 
         $('#select2Multiple').empty();
 
         let selectedValues = [];
 
         companies.forEach(function(company) {
+            const isClass = String(company.company_name || '').toLowerCase().includes('class');
+            window.companyBadgeMap[String(company.ids)] = {
+                bg: company.badge_bg_color || (isClass ? '#f3e8ff' : '#fff4e5'),
+                fg: company.badge_text_color || (isClass ? '#381860' : '#b43c00'),
+                name: company.company_name
+            };
 
             $('#select2Multiple').append(
                 `<option value="${company.ids}">
@@ -483,6 +490,10 @@ include ROOT_PATH . '/view/envinclude.php';
 
         // Select all options by default
         $('#select2Multiple').val(selectedValues).trigger('change');
+        applySelect2CompanyBadgeColors();
+        if (typeof userTable !== 'undefined' && userTable) {
+            userTable.rows().invalidate().draw(false);
+        }
     },
 
     error: function() {
@@ -501,6 +512,28 @@ function selectAllCompanies() {
 
     $('#select2Multiple').val(allCompanyIds).trigger('change');
 }
+function applySelect2CompanyBadgeColors() {
+    const map = window.companyBadgeMap || {};
+    const $container = $('#select2Multiple').next('.select2-container');
+    $container.find('.select2-selection__choice').each(function() {
+        const titleText = ($(this).attr('title') || $(this).text().replace('×', '')).trim();
+        for (const key in map) {
+            if (map[key] && map[key].name === titleText) {
+                $(this).css({
+                    'background-color': map[key].bg,
+                    'color': map[key].fg,
+                    'border': '1px solid ' + map[key].fg,
+                    'font-weight': '600'
+                });
+                $(this).find('.select2-selection__choice__remove').css('color', map[key].fg);
+                break;
+            }
+        }
+    });
+}
+$('#select2Multiple').on('change', function() {
+    setTimeout(applySelect2CompanyBadgeColors, 10);
+});
             }
             // ResetForm
             function resetUserForm() {
@@ -869,16 +902,24 @@ function selectAllCompanies() {
                     {
                         data: 'profile_name',
                         render: function(data, type, row) {
-                            let compNames = '';
+                            let compBadges = '';
+                            const map = window.companyBadgeMap || {};
                             if (row.company_json) {
                                 try {
                                     let cList = JSON.parse(row.company_json);
                                     if (Array.isArray(cList) && cList.length > 0) {
-                                        compNames = cList.map(c => c.company_name).join(', ');
+                                        compBadges = cList.map(c => {
+                                            const cfg = map[String(c.ids)];
+                                            const isClass = String(c.company_name || '').toLowerCase().includes('class');
+                                            const bg = cfg ? cfg.bg : (isClass ? '#f3e8ff' : '#fff4e5');
+                                            const fg = cfg ? cfg.fg : (isClass ? '#381860' : '#b43c00');
+                                            const cName = $('<div>').text(c.company_name || '').html();
+                                            return `<span class="badge mt-1 me-1" style="background-color:${bg}; color:${fg}; border:1px solid ${fg}; font-size:10.5px;"><i class="ri-building-2-line me-1"></i>${cName}</span>`;
+                                        }).join('');
                                     }
                                 } catch(e) {}
                             }
-                            let compBadge = compNames ? `<br><small class="text-primary" style="font-size:11px; font-weight:500;"><i class="ri-building-line me-1"></i>${compNames}</small>` : '';
+                            let compBadge = compBadges ? `<div class="d-flex flex-wrap align-items-center">${compBadges}</div>` : '';
                             return `<span class="fw-semibold">${data}</span> <small class="text-muted">(@${row.user_name || ''})</small>${compBadge}`;
                         }
                     },

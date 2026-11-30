@@ -43,11 +43,11 @@ include ROOT_PATH . '/view/envinclude.php';
                 <div class="content-wrapper">
                     <?php include ROOT_PATH . '/view/templates/menu.php'; ?>
 
-                    <div class="container-fluid flex-grow-1 container-p-y">
-                        <div class="d-flex justify-content-between align-items-center mb-4">
+                    <div class="container-fluid flex-grow-1 container-p-y" style="padding-top: 44px !important;">
+                        <div class="d-flex justify-content-between align-items-center mb-3 pb-2" style="border-bottom: 1px solid var(--brand-border-subtle, rgba(155, 24, 56, 0.16));">
                             <div>
-                                <h4 class="fw-bold mb-1" style="color: #1b3d94;">
-                                    <i class="ri-bank-card-line me-1"></i> Customer Accounts Master
+                                <h4 class="fw-bold mb-1" style="color: var(--brand-primary, #9b1838); font-size: 1.35rem; display: flex; align-items: center; gap: 0.45rem;">
+                                    <i class="ri-bank-card-line"></i> Customer Accounts Master
                                 </h4>
                                 <p class="text-muted mb-0">Manage customer account groups and their active/inactive status.</p>
                             </div>
@@ -57,7 +57,7 @@ include ROOT_PATH . '/view/envinclude.php';
                             <div class="col-12 col-lg-4">
                                 <div class="card">
                                     <div class="card-header d-flex justify-content-between align-items-center">
-                                        <h5 class="mb-0 fw-semibold" style="color: #1b3d94;" id="caFormTitle">Add Customer Account</h5>
+                                        <h5 class="mb-0 fw-semibold" style="color: var(--brand-primary, #9b1838);" id="caFormTitle">Add Customer Account</h5>
                                     </div>
                                     <div class="card-body">
                                         <input type="hidden" id="ca_ids" value="">
@@ -87,7 +87,7 @@ include ROOT_PATH . '/view/envinclude.php';
                             <div class="col-12 col-lg-8">
                                 <div class="card">
                                     <div class="card-header d-flex justify-content-between align-items-center">
-                                        <h5 class="mb-0 fw-semibold" style="color: #1b3d94;">Customer Accounts List</h5>
+                                        <h5 class="mb-0 fw-semibold" style="color: var(--brand-primary, #9b1838);">Customer Accounts List</h5>
                                     </div>
                                     <div class="card-body">
                                         <div class="table-responsive">

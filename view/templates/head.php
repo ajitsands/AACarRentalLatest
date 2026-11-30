@@ -6,6 +6,58 @@ if (!isset($_SESSION['user_id']) || empty($_SESSION['user_id'])) {
     header('Location: /Logout');
     exit();
 }
+
+$appThemePrimary = '#9b1838';
+$appThemeSecondary = '#381860';
+$appCompanyBadges = [];
+$appPrintSettingsByCompany = [];
+try {
+    $rootDir = defined('ROOT_PATH') ? ROOT_PATH : dirname(__DIR__, 2);
+    $themeDbFile = $rootDir . '/__db.php';
+    $printHelperFile = $rootDir . '/pdf/print_settings_helper.php';
+    if (file_exists($themeDbFile)) {
+        require_once $themeDbFile;
+        if (function_exists('getPDO')) {
+            $themePdo = getPDO();
+            $stTheme = $themePdo->query("SELECT theme_primary_color, theme_secondary_color FROM tbl_system_settings ORDER BY company_id ASC LIMIT 1");
+            if ($stTheme) {
+                $tRow = $stTheme->fetch(PDO::FETCH_ASSOC);
+                if (!empty($tRow['theme_primary_color']) && preg_match('/^#[0-9a-fA-F]{6}$/', $tRow['theme_primary_color'])) {
+                    $appThemePrimary = $tRow['theme_primary_color'];
+                }
+                if (!empty($tRow['theme_secondary_color']) && preg_match('/^#[0-9a-fA-F]{6}$/', $tRow['theme_secondary_color'])) {
+                    $appThemeSecondary = $tRow['theme_secondary_color'];
+                }
+            }
+            $stCompB = $themePdo->query("SELECT ids, company_name, badge_bg_color, badge_text_color FROM tbl_company WHERE status = 'Active' ORDER BY ids ASC");
+            if ($stCompB) {
+                $appCompanyBadges = $stCompB->fetchAll(PDO::FETCH_ASSOC);
+            }
+            if (file_exists($printHelperFile)) {
+                require_once $printHelperFile;
+                if (function_exists('getAllCompanyPrintSettingsMap')) {
+                    $appPrintSettingsByCompany = getAllCompanyPrintSettingsMap($themePdo);
+                }
+            }
+        }
+    }
+} catch (Throwable $e) {}
+
+$pHex = ltrim($appThemePrimary, '#');
+$pR = hexdec(substr($pHex, 0, 2));
+$pG = hexdec(substr($pHex, 2, 2));
+$pB = hexdec(substr($pHex, 4, 2));
+$appThemePrimaryRgb = "$pR, $pG, $pB";
+$appThemeTintHex = sprintf('#%02x%02x%02x', (int)round(255 * 0.92 + $pR * 0.08), (int)round(255 * 0.92 + $pG * 0.08), (int)round(255 * 0.92 + $pB * 0.08));
+$appThemeBorderHex = sprintf('#%02x%02x%02x', (int)round(255 * 0.72 + $pR * 0.28), (int)round(255 * 0.72 + $pG * 0.28), (int)round(255 * 0.72 + $pB * 0.28));
+$appThemeHover = sprintf('#%02x%02x%02x', max(0, (int)round($pR * 0.82)), max(0, (int)round($pG * 0.82)), max(0, (int)round($pB * 0.82)));
+$appThemeActive = sprintf('#%02x%02x%02x', max(0, (int)round($pR * 0.65)), max(0, (int)round($pG * 0.65)), max(0, (int)round($pB * 0.65)));
+
+$sHex = ltrim($appThemeSecondary, '#');
+$sR = hexdec(substr($sHex, 0, 2));
+$sG = hexdec(substr($sHex, 2, 2));
+$sB = hexdec(substr($sHex, 4, 2));
+$appThemeSecondaryRgb = "$sR, $sG, $sB";
 ?>
 <script>
 (function() {
@@ -29,13 +81,13 @@ if (!isset($_SESSION['user_id']) || empty($_SESSION['user_id'])) {
       name="viewport"
       content="width=device-width, initial-scale=1.0, user-scalable=no, minimum-scale=1.0, maximum-scale=1.0" />
     <meta name="robots" content="noindex, nofollow" />
-    <title>Fast Link Car Rental Portal</title>
+    <title>Car Rental Portal</title>
 
     <meta name="description" content="" />
 
     <!-- Favicon -->
-    <link rel="icon" type="image/x-icon" href="<?= $_ENV['BASE_URL'] ?>assets/img/favicon/favicon.ico?v=2" />
-    <link rel="icon" type="image/png" href="<?= $_ENV['BASE_URL'] ?>assets/img/favicon/favicon.png?v=2" />
+    <link rel="icon" type="image/x-icon" href="<?= $_ENV['BASE_URL'] ?>assets/img/favicon/favicon.ico?v=3" />
+    <link rel="icon" type="image/png" href="<?= $_ENV['BASE_URL'] ?>assets/img/favicon/favicon.png?v=3" />
 
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -74,23 +126,45 @@ if (!isset($_SESSION['user_id']) || empty($_SESSION['user_id'])) {
     <script src="<?= $_ENV['BASE_URL'] ?>assets/js/config.js"></script>
 	
 	<style>
+        /* Dynamic Application Theme from System Settings (defaults: #9b1838 / #381860) */
+        :root,
+        [data-bs-theme="light"],
+        [data-bs-theme="dark"],
+        .light-style,
+        .dark-style {
+            --brand-primary: <?= htmlspecialchars($appThemePrimary) ?>;
+            --brand-primary-rgb: <?= $appThemePrimaryRgb ?>;
+            --brand-primary-hover: <?= $appThemeHover ?>;
+            --brand-primary-active: <?= $appThemeActive ?>;
+            --brand-primary-emphasis: <?= htmlspecialchars($appThemeSecondary) ?>;
+            --brand-accent: <?= htmlspecialchars($appThemeSecondary) ?>;
+            --brand-accent-rgb: <?= $appThemeSecondaryRgb ?>;
+            --brand-dark: #1f1b1b;
+            --brand-warm: #f07010;
+            --brand-tint: <?= $appThemeTintHex ?>;
+            --brand-border-subtle: <?= $appThemeBorderHex ?>;
+            --brand-nav-gradient: linear-gradient(135deg, #1f1b1b 0%, <?= htmlspecialchars($appThemeSecondary) ?> 48%, <?= htmlspecialchars($appThemePrimary) ?> 100%);
+            --brand-menu-active: linear-gradient(135deg, <?= htmlspecialchars($appThemePrimary) ?>, <?= htmlspecialchars($appThemeSecondary) ?>);
+            --brand-footer-gradient: linear-gradient(135deg, rgba(255, 255, 255, 0.90), rgba(<?= $appThemePrimaryRgb ?>, 0.08));
+        }
+
         /* Global Table Header Styling (Matches ContractList) */
         table.dataTable thead th, .table thead th {
-            background-color: #eef3fc !important;
-            color: #1b3d94 !important;
-            border-bottom: 2px solid #1b3d94 !important;
+            background-color: var(--brand-tint) !important;
+            color: var(--brand-primary) !important;
+            border-bottom: 2px solid var(--brand-primary) !important;
             font-weight: 600 !important;
             text-transform: uppercase !important;
         }
         
-		/* Top Header Navbar with Vibrant Gradient & Glassmorphism */
+		/* Top Header Navbar with Vibrant Brand Gradient & Glassmorphism */
 		#layout-navbar,
 		.layout-navbar {
-			background: linear-gradient(135deg, rgba(27, 61, 148, 0.94), rgba(37, 99, 235, 0.90)) !important;
+			background: var(--brand-nav-gradient) !important;
 			backdrop-filter: blur(12px) saturate(180%) !important;
 			-webkit-backdrop-filter: blur(12px) saturate(180%) !important;
 			border-bottom: 1px solid rgba(255, 255, 255, 0.25) !important;
-			box-shadow: 0 4px 20px rgba(27, 61, 148, 0.2) !important;
+			box-shadow: 0 4px 20px rgba(var(--brand-primary-rgb), 0.22) !important;
 		}
 		#layout-navbar .navbar-brand,
 		#layout-navbar .nav-link,
@@ -106,11 +180,19 @@ if (!isset($_SESSION['user_id']) || empty($_SESSION['user_id'])) {
 			gap: 10px !important;
 		}
 
-		.app-brand-logo,
+		.app-brand-logo {
+			height: auto !important;
+			max-height: none !important;
+			width: auto !important;
+			max-width: none !important;
+			overflow: visible !important;
+		}
+
 		#companyLogo,
+		#companyLogoSecondary,
 		.app-logo {
-			height: 32px !important;
-			max-height: 32px !important;
+			height: 34px !important;
+			max-height: 34px !important;
 			width: auto !important;
 			object-fit: contain !important;
 			vertical-align: middle !important;
@@ -190,9 +272,9 @@ if (!isset($_SESSION['user_id']) || empty($_SESSION['user_id'])) {
 
 		.layout-menu-horizontal .menu-inner > .menu-item:hover > .menu-link,
 		.layout-menu-horizontal .menu-inner > .menu-item.active > .menu-link {
-			background: linear-gradient(135deg, #2b54b8, #1b3d94) !important;
+			background: var(--brand-menu-active) !important;
 			color: #ffffff !important;
-			box-shadow: 0 4px 14px rgba(43, 84, 184, 0.38) !important;
+			box-shadow: 0 4px 14px rgba(var(--brand-primary-rgb), 0.35) !important;
 			transform: translateY(-1px);
 		}
 
@@ -222,17 +304,17 @@ if (!isset($_SESSION['user_id']) || empty($_SESSION['user_id'])) {
 
 		.menu-horizontal .menu-sub .menu-item.active > .menu-link,
 		.menu-horizontal .menu-sub .menu-item:hover > .menu-link {
-			background: rgba(43, 84, 184, 0.12) !important;
-			color: #2b54b8 !important;
+			background: rgba(var(--brand-primary-rgb), 0.12) !important;
+			color: var(--brand-primary) !important;
 		}
 		.menu-horizontal .menu-sub .menu-item:hover > .menu-link {
-			background: rgba(43, 84, 184, 0.12) !important;
-			color: #2b54b8 !important;
+			background: rgba(var(--brand-primary-rgb), 0.12) !important;
+			color: var(--brand-primary) !important;
 		}
 
 		/* Glassmorphic Footer with Gentle Shadow */
 		.content-footer {
-			background: linear-gradient(135deg, rgba(255, 255, 255, 0.85), rgba(232, 238, 252, 0.75)) !important;
+			background: var(--brand-footer-gradient) !important;
 			backdrop-filter: blur(10px) !important;
 			-webkit-backdrop-filter: blur(10px) !important;
 			border-top: 1px solid rgba(255, 255, 255, 0.5) !important;
@@ -373,8 +455,8 @@ if (!isset($_SESSION['user_id']) || empty($_SESSION['user_id'])) {
 		[data-bs-theme="dark"] .form-select:focus,
 		.dark-style .form-control:focus,
 		.dark-style .form-select:focus {
-			border-color: #2b54b8 !important;
-			box-shadow: 0 0 0 0.25rem rgba(43, 84, 184, 0.25) !important;
+			border-color: var(--brand-primary) !important;
+			box-shadow: 0 0 0 0.25rem rgba(var(--brand-primary-rgb), 0.25) !important;
 		}
 
 		[data-bs-theme="dark"] .form-floating > label,
@@ -456,8 +538,8 @@ if (!isset($_SESSION['user_id']) || empty($_SESSION['user_id'])) {
 
 		[data-bs-theme="dark"] .dropdown-item:hover,
 		.dark-style .dropdown-item:hover {
-			background-color: rgba(43, 84, 184, 0.15) !important;
-			color: #2b54b8 !important;
+			background-color: rgba(var(--brand-primary-rgb), 0.15) !important;
+			color: var(--brand-primary) !important;
 		}
 
 		/* ========================================================= */
@@ -468,91 +550,91 @@ if (!isset($_SESSION['user_id']) || empty($_SESSION['user_id'])) {
 		[data-bs-theme="dark"],
 		.light-style,
 		.dark-style {
-			--bs-primary: #1b3d94 !important;
-			--bs-primary-rgb: 27, 61, 148 !important;
-			--bs-primary-hover: #153075 !important;
-			--bs-primary-active: #10255c !important;
-			--bs-primary-text-emphasis: #0c1d4a !important;
-			--bs-primary-bg-subtle: #e8eefc !important;
-			--bs-primary-border-subtle: #b8c8f5 !important;
+			--bs-primary: var(--brand-primary) !important;
+			--bs-primary-rgb: var(--brand-primary-rgb) !important;
+			--bs-primary-hover: var(--brand-primary-hover) !important;
+			--bs-primary-active: var(--brand-primary-active) !important;
+			--bs-primary-text-emphasis: var(--brand-primary-emphasis) !important;
+			--bs-primary-bg-subtle: var(--brand-tint) !important;
+			--bs-primary-border-subtle: var(--brand-border-subtle) !important;
 			--bs-primary-contrast: #ffffff !important;
-			--bs-link-color: #1b3d94 !important;
-			--bs-link-hover-color: #153075 !important;
-			--bs-pagination-active-bg: #1b3d94 !important;
-			--bs-pagination-active-border-color: #1b3d94 !important;
+			--bs-link-color: var(--brand-primary) !important;
+			--bs-link-hover-color: var(--brand-primary-hover) !important;
+			--bs-pagination-active-bg: var(--brand-primary) !important;
+			--bs-pagination-active-border-color: var(--brand-primary) !important;
 			--bs-pagination-active-color: #ffffff !important;
-			--bs-form-check-input-checked-bg-color: #1b3d94 !important;
-			--bs-form-check-input-checked-border-color: #1b3d94 !important;
+			--bs-form-check-input-checked-bg-color: var(--brand-primary) !important;
+			--bs-form-check-input-checked-border-color: var(--brand-primary) !important;
 		}
 
 		/* Primary Buttons */
 		.btn-primary {
-			background-color: #1b3d94 !important;
-			border-color: #1b3d94 !important;
+			background-color: var(--brand-primary) !important;
+			border-color: var(--brand-primary) !important;
 			color: #ffffff !important;
-			box-shadow: 0 2px 6px 0 rgba(27, 61, 148, 0.4) !important;
+			box-shadow: 0 2px 6px 0 rgba(var(--brand-primary-rgb), 0.4) !important;
 		}
 
 		.btn-primary:hover,
 		.btn-primary:focus,
 		.btn-primary:focus-visible {
-			background-color: #153075 !important;
-			border-color: #153075 !important;
+			background-color: var(--brand-primary-hover) !important;
+			border-color: var(--brand-primary-hover) !important;
 			color: #ffffff !important;
-			box-shadow: 0 4px 12px 0 rgba(27, 61, 148, 0.5) !important;
+			box-shadow: 0 4px 12px 0 rgba(var(--brand-primary-rgb), 0.5) !important;
 		}
 
 		.btn-primary:active,
 		.btn-primary.active,
 		.btn-primary:focus:active,
 		.show > .btn-primary.dropdown-toggle {
-			background-color: #10255c !important;
-			border-color: #10255c !important;
+			background-color: var(--brand-primary-active) !important;
+			border-color: var(--brand-primary-active) !important;
 			color: #ffffff !important;
-			box-shadow: 0 2px 4px 0 rgba(27, 61, 148, 0.4) !important;
+			box-shadow: 0 2px 4px 0 rgba(var(--brand-primary-rgb), 0.4) !important;
 		}
 
 		.btn-primary:disabled,
 		.btn-primary.disabled {
-			background-color: #1b3d94 !important;
-			border-color: #1b3d94 !important;
+			background-color: var(--brand-primary) !important;
+			border-color: var(--brand-primary) !important;
 			color: #ffffff !important;
 			opacity: 0.65 !important;
 		}
 
 		/* Outline Primary Buttons */
 		.btn-outline-primary {
-			color: #1b3d94 !important;
-			border-color: #1b3d94 !important;
+			color: var(--brand-primary) !important;
+			border-color: var(--brand-primary) !important;
 			background-color: transparent !important;
 		}
 
 		.btn-outline-primary:hover,
 		.btn-outline-primary:focus {
-			background-color: #1b3d94 !important;
-			border-color: #1b3d94 !important;
+			background-color: var(--brand-primary) !important;
+			border-color: var(--brand-primary) !important;
 			color: #ffffff !important;
-			box-shadow: 0 4px 12px 0 rgba(27, 61, 148, 0.4) !important;
+			box-shadow: 0 4px 12px 0 rgba(var(--brand-primary-rgb), 0.4) !important;
 		}
 
 		.btn-outline-primary:active,
 		.btn-outline-primary.active,
 		.show > .btn-outline-primary.dropdown-toggle {
-			background-color: #153075 !important;
-			border-color: #153075 !important;
+			background-color: var(--brand-primary-hover) !important;
+			border-color: var(--brand-primary-hover) !important;
 			color: #ffffff !important;
 		}
 
 		/* Label Primary Buttons */
 		.btn-label-primary {
-			background-color: rgba(27, 61, 148, 0.12) !important;
-			color: #1b3d94 !important;
+			background-color: rgba(var(--brand-primary-rgb), 0.12) !important;
+			color: var(--brand-primary) !important;
 			border-color: transparent !important;
 		}
 
 		.btn-label-primary:hover,
 		.btn-label-primary:focus {
-			background-color: #1b3d94 !important;
+			background-color: var(--brand-primary) !important;
 			color: #ffffff !important;
 		}
 
@@ -564,24 +646,24 @@ if (!isset($_SESSION['user_id']) || empty($_SESSION['user_id'])) {
 		.page-item.active .page-link,
 		.paginate_button.current,
 		.dataTables_paginate .paginate_button.current {
-			background-color: #1b3d94 !important;
-			border-color: #1b3d94 !important;
+			background-color: var(--brand-primary) !important;
+			border-color: var(--brand-primary) !important;
 			color: #ffffff !important;
-			box-shadow: 0 2px 6px 0 rgba(27, 61, 148, 0.4) !important;
+			box-shadow: 0 2px 6px 0 rgba(var(--brand-primary-rgb), 0.4) !important;
 		}
 
 		.dataTables_wrapper .pagination .page-item .page-link:hover,
 		.dataTables_paginate .pagination .page-item .page-link:hover,
 		div.dt-container div.dt-paging ul.pagination .page-item:not(.active) .page-link:hover,
 		.pagination .page-item:not(.active) .page-link:hover {
-			color: #1b3d94 !important;
-			background-color: rgba(27, 61, 148, 0.08) !important;
-			border-color: rgba(27, 61, 148, 0.2) !important;
+			color: var(--brand-primary) !important;
+			background-color: rgba(var(--brand-primary-rgb), 0.08) !important;
+			border-color: rgba(var(--brand-primary-rgb), 0.2) !important;
 		}
 
 		div.dt-container table.dataTable.table tbody > tr.selected,
 		table.dataTable tbody tr.selected {
-			background-color: rgba(27, 61, 148, 0.08) !important;
+			background-color: rgba(var(--brand-primary-rgb), 0.08) !important;
 		}
 
 		/* Step Wizard / bs-stepper */
@@ -590,131 +672,293 @@ if (!isset($_SESSION['user_id']) || empty($_SESSION['user_id'])) {
 		.bs-stepper .step-trigger:focus .bs-stepper-circle,
 		.bs-stepper-header .step.active .bs-stepper-circle,
 		.active .bs-stepper-circle {
-			border: 3px solid #1b3d94 !important;
-			background-color: #1b3d94 !important;
+			border: 3px solid var(--brand-primary) !important;
+			background-color: var(--brand-primary) !important;
 			color: #ffffff !important;
-			box-shadow: 0 3px 9px 0 rgba(27, 61, 148, 0.4) !important;
+			box-shadow: 0 3px 9px 0 rgba(var(--brand-primary-rgb), 0.4) !important;
 		}
 
 		.bs-stepper .step.crossed .bs-stepper-circle,
 		.bs-stepper .step.crossed .step-trigger .bs-stepper-circle,
 		.bs-stepper-header .step.crossed .bs-stepper-circle {
-			border-color: #1b3d94 !important;
-			background-color: #1b3d94 !important;
+			border-color: var(--brand-primary) !important;
+			background-color: var(--brand-primary) !important;
 			color: #ffffff !important;
 		}
 
 		.bs-stepper .step.active .bs-stepper-icon svg,
 		.bs-stepper .step.crossed .step-trigger .bs-stepper-icon svg {
-			fill: #1b3d94 !important;
+			fill: var(--brand-primary) !important;
 		}
 
 		.bs-stepper .step.active .bs-stepper-icon .icon-base,
 		.bs-stepper .step.crossed .step-trigger .bs-stepper-icon .icon-base {
-			color: #1b3d94 !important;
+			color: var(--brand-primary) !important;
 		}
 
 		.bs-stepper .step.active .bs-stepper-label .bs-stepper-title,
 		.bs-stepper .step.active .bs-stepper-label .bs-stepper-number,
 		.bs-stepper .bs-stepper-header .step.active .bs-stepper-label .bs-stepper-title,
 		.bs-stepper .bs-stepper-header .step.active .bs-stepper-label .bs-stepper-number {
-			color: #1b3d94 !important;
+			color: var(--brand-primary) !important;
 		}
 
 		.bs-stepper .step.crossed + .line,
 		.bs-stepper-header .step.crossed + .line,
 		.bs-stepper-header .line.active,
 		.bs-stepper .line.active {
-			border-color: #1b3d94 !important;
-			background-color: #1b3d94 !important;
+			border-color: var(--brand-primary) !important;
+			background-color: var(--brand-primary) !important;
 		}
 
 		.bs-stepper .step-trigger:focus {
-			color: #1b3d94 !important;
+			color: var(--brand-primary) !important;
 		}
 
 		/* Form Elements, Checks, Radios, Switches */
 		.form-check-input:checked {
-			background-color: #1b3d94 !important;
-			border-color: #1b3d94 !important;
-			box-shadow: 0 2px 4px 0 rgba(27, 61, 148, 0.4) !important;
+			background-color: var(--brand-primary) !important;
+			border-color: var(--brand-primary) !important;
+			box-shadow: 0 2px 4px 0 rgba(var(--brand-primary-rgb), 0.4) !important;
 		}
 
 		.form-check-input:focus {
-			border-color: #1b3d94 !important;
-			box-shadow: 0 0 0 0.25rem rgba(27, 61, 148, 0.25) !important;
+			border-color: var(--brand-primary) !important;
+			box-shadow: 0 0 0 0.25rem rgba(var(--brand-primary-rgb), 0.25) !important;
 		}
 
 		.switch-input:checked ~ .switch-toggle-slider {
-			background-color: #1b3d94 !important;
+			background-color: var(--brand-primary) !important;
 		}
 
 		.form-control:focus,
 		.form-select:focus {
-			border-color: #1b3d94 !important;
-			box-shadow: 0 0 0 0.25rem rgba(27, 61, 148, 0.2) !important;
+			border-color: var(--brand-primary) !important;
+			box-shadow: 0 0 0 0.25rem rgba(var(--brand-primary-rgb), 0.2) !important;
 		}
 
 		.form-floating > .form-control:focus ~ label,
 		.form-floating > .form-select:focus ~ label {
-			color: #1b3d94 !important;
+			color: var(--brand-primary) !important;
 		}
 
 		/* Nav-pills & Tabs */
 		.nav-pills .nav-link.active,
 		.nav-pills .show > .nav-link {
-			background: linear-gradient(135deg, #1b3d94, #153075) !important;
+			background: var(--brand-menu-active) !important;
 			color: #ffffff !important;
-			box-shadow: 0 4px 12px rgba(27, 61, 148, 0.3) !important;
+			box-shadow: 0 4px 12px rgba(var(--brand-primary-rgb), 0.3) !important;
 		}
 
 		/* General Badges & Text Utilities */
 		.badge.bg-primary {
-			background-color: #1b3d94 !important;
+			background-color: var(--brand-primary) !important;
 			color: #ffffff !important;
 		}
 
 		.badge.bg-label-primary {
-			background-color: rgba(27, 61, 148, 0.12) !important;
-			color: #1b3d94 !important;
+			background-color: rgba(var(--brand-primary-rgb), 0.12) !important;
+			color: var(--brand-primary) !important;
 		}
 
 		.text-primary {
-			color: #1b3d94 !important;
+			color: var(--brand-primary) !important;
 		}
 
 		.bg-primary {
-			background-color: #1b3d94 !important;
+			background-color: var(--brand-primary) !important;
 		}
 
 		.border-primary {
-			border-color: #1b3d94 !important;
+			border-color: var(--brand-primary) !important;
 		}
 
 		.dropdown-item.active,
 		.dropdown-item:active {
-			background-color: #1b3d94 !important;
+			background-color: var(--brand-primary) !important;
 			color: #ffffff !important;
 		}
 
 		.select2-container--default .select2-results__option--highlighted[aria-selected] {
-			background-color: #1b3d94 !important;
+			background-color: var(--brand-primary) !important;
 			color: #ffffff !important;
 		}
 
 		.flatpickr-day.selected,
 		.flatpickr-day.startRange,
 		.flatpickr-day.endRange {
-			background: #1b3d94 !important;
-			border-color: #1b3d94 !important;
+			background: var(--brand-primary) !important;
+			border-color: var(--brand-primary) !important;
 		}
 
 		.flatpickr-day.today {
-			border-color: #1b3d94 !important;
+			border-color: var(--brand-primary) !important;
+		}
+
+		/* ========================================================= */
+		/* MODAL & SWEETALERT2 BRAND THEME                           */
+		/* ========================================================= */
+		.modal-content {
+			border: none !important;
+			border-top: 3px solid var(--brand-primary) !important;
+			border-radius: 12px !important;
+			overflow: hidden;
+			box-shadow: 0 16px 40px rgba(0, 0, 0, 0.18) !important;
+		}
+
+		.modal-header {
+			background: var(--brand-nav-gradient) !important;
+			color: #ffffff !important;
+			border-bottom: 1px solid rgba(255, 255, 255, 0.15) !important;
+			padding: 0.9rem 1.25rem !important;
+		}
+
+		.modal-header .modal-title,
+		.modal-header h1,
+		.modal-header h2,
+		.modal-header h3,
+		.modal-header h4,
+		.modal-header h5,
+		.modal-header h6,
+		.modal-header i {
+			color: #ffffff !important;
+		}
+
+		.modal-header .btn-close {
+			filter: brightness(0) invert(1) !important;
+			opacity: 0.85 !important;
+		}
+
+		.modal-header .btn-close:hover {
+			opacity: 1 !important;
+		}
+
+		.modal-footer {
+			border-top-color: rgba(var(--brand-primary-rgb), 0.12) !important;
+		}
+
+		.swal2-popup {
+			border-top: 4px solid var(--brand-primary) !important;
+			border-radius: 12px !important;
+		}
+
+		.swal2-confirm.swal2-styled {
+			background: var(--brand-menu-active) !important;
+			border-color: var(--brand-primary) !important;
+			color: #ffffff !important;
+		}
+
+		/* Global Alignment: eliminate double horizontal padding from nested containers */
+		.content-wrapper > .container-fluid .container-fluid,
+		.content-wrapper > .container-xxl .container-fluid,
+		.content-wrapper > .container-fluid .container-xxl,
+		.content-wrapper > .container-xxl .container-xxl {
+			padding-left: 0 !important;
+			padding-right: 0 !important;
+		}
+
+		/* Consistent Inner Card Header Look & Feel + Remove Sub-details */
+		.content-wrapper .card > .card-header {
+			border-bottom: 1px solid var(--brand-border-subtle, rgba(var(--brand-primary-rgb), 0.14)) !important;
+			padding: 0.85rem 1.25rem !important;
+		}
+
+		.content-wrapper .card > .card-header + .card-body {
+			padding-top: 1.25rem !important;
+		}
+
+		.content-wrapper .card > .card-header:not(.custom-modal-header):not(.bg-primary):not(.text-white) .card-title:not(.text-white),
+		.content-wrapper .card > .card-header:not(.custom-modal-header):not(.bg-primary):not(.text-white) h5:not(.text-white) {
+			color: var(--brand-primary) !important;
+			font-weight: 600 !important;
+		}
+
+		.content-wrapper .card > .card-header > div > small.text-muted,
+		.content-wrapper .card > .card-header > small.text-muted {
+			display: none !important;
 		}
 	</style>
 
 	<script>
+	window.APP_COMPANY_BADGES = <?= json_encode($appCompanyBadges, JSON_UNESCAPED_UNICODE) ?>;
+	window.PRINT_SETTINGS_BY_COMPANY = <?= json_encode($appPrintSettingsByCompany, JSON_UNESCAPED_UNICODE) ?>;
+	window.getReportPrintSettings = function(selectedCompanyId, fallbackSettings) {
+		const map = window.PRINT_SETTINGS_BY_COMPANY || {};
+		const key = String(selectedCompanyId === undefined || selectedCompanyId === null ? '' : selectedCompanyId).trim();
+		if (key === '' || key.toLowerCase() === 'all' || key.toLowerCase() === 'all companies') {
+			return map._consolidated || fallbackSettings || {};
+		}
+		if (map[key]) return map[key];
+		// Fallback match by company name
+		const low = key.toLowerCase();
+		for (const k in map) {
+			if (k !== '_consolidated' && map[k] && String(map[k].company_name || '').toLowerCase() === low) {
+				return map[k];
+			}
+		}
+		return fallbackSettings || map['1'] || {};
+	};
+	window.drawJsPdfReportHeader = function(doc, ps, marginX, pageWidth, accentRgb) {
+		if (!doc || !ps) return;
+		const showLogo = Number(ps.show_logo !== undefined ? ps.show_logo : 1) === 1;
+		if (showLogo) {
+			if (ps.is_consolidated && (ps.logo1_base64 || ps.logo2_base64)) {
+				let lx = marginX;
+				if (ps.logo1_base64) {
+					try { doc.addImage(ps.logo1_base64, 'PNG', lx, 16, 74, 30); lx += 82; } catch (e) {}
+				}
+				if (ps.logo2_base64) {
+					try { doc.addImage(ps.logo2_base64, 'PNG', lx, 16, 74, 30); } catch (e) {}
+				}
+			} else if (ps.logo_base64) {
+				let logoW = Math.min(130, Math.max(70, Number(ps.logo_width || 120) * 0.8));
+				let logoH = Math.min(46, logoW / 2.5);
+				try { doc.addImage(ps.logo_base64, 'PNG', marginX, 18, logoW, logoH); } catch (e) {}
+			}
+		}
+		doc.setFont('helvetica', 'bold');
+		doc.setFontSize(15);
+		doc.setTextColor(accentRgb[0], accentRgb[1], accentRgb[2]);
+		doc.text(String(ps.company_name || 'CAR RENTAL PORTAL'), pageWidth / 2, 30, { align: 'center' });
+
+		doc.setFont('helvetica', 'normal');
+		doc.setFontSize(9);
+		doc.setTextColor(80, 90, 105);
+		if (ps.header_subtitle) doc.text(String(ps.header_subtitle), pageWidth / 2, 43, { align: 'center' });
+		if (ps.header_address) doc.text(String(ps.header_address), pageWidth / 2, 55, { align: 'center' });
+
+		doc.setFontSize(8);
+		let rightX = pageWidth - marginX;
+		let rightY = 26;
+		if (ps.header_phone) { doc.text('Tel: ' + String(ps.header_phone), rightX, rightY, { align: 'right' }); rightY += 11; }
+		if (ps.header_email) { doc.text(String(ps.header_email), rightX, rightY, { align: 'right' }); rightY += 11; }
+		if (ps.header_website) { doc.text(String(ps.header_website), rightX, rightY, { align: 'right' }); }
+
+		doc.setDrawColor(accentRgb[0], accentRgb[1], accentRgb[2]);
+		doc.setLineWidth(1.2);
+		doc.line(marginX, 68, pageWidth - marginX, 68);
+	};
+	window.renderCompanyBadgeHtml = function(companyName, companyId, extraClass) {
+		const name = String(companyName || '').trim();
+		if (!name || name === 'N/A') return '';
+		const list = Array.isArray(window.APP_COMPANY_BADGES) ? window.APP_COMPANY_BADGES : [];
+		let matched = null;
+		if (companyId) {
+			matched = list.find(c => String(c.ids) === String(companyId));
+		}
+		if (!matched) {
+			const low = name.toLowerCase();
+			matched = list.find(c => String(c.company_name || '').trim().toLowerCase() === low)
+				|| list.find(c => low.includes('class') && String(c.company_name || '').toLowerCase().includes('class'))
+				|| list.find(c => !low.includes('class') && !String(c.company_name || '').toLowerCase().includes('class'));
+		}
+		const isClass = name.toLowerCase().includes('class');
+		const bg = (matched && matched.badge_bg_color) ? matched.badge_bg_color : (isClass ? '#f3e8ff' : '#fff4e5');
+		const fg = (matched && matched.badge_text_color) ? matched.badge_text_color : (isClass ? '#381860' : '#b43c00');
+		const esc = (s) => String(s).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+		return `<span class="badge ${extraClass || ''}" style="background-color:${esc(bg)};color:${esc(fg)};border:1px solid ${esc(fg)};font-size:11px;"><i class="ri-building-2-line me-1"></i>${esc(name)}</span>`;
+	};
+
 	document.addEventListener('DOMContentLoaded', function() {
 		function updateThemeUI(theme) {
 			let activeTheme = theme;

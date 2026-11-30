@@ -16,6 +16,30 @@ include ROOT_PATH . '/view/envinclude.php';
 require_once ROOT_PATH . '/pdf/print_settings_helper.php';
 $clCompanyId = !empty($_SESSION['company_id']) ? (int)$_SESSION['company_id'] : 1;
 $clPrintSettings = getPrintSettings(null, $clCompanyId);
+
+$dbCl = new ClassDatabaseConnection();
+$pdoCl = $dbCl->pdo;
+$userCompanyJsonCl = isset($_SESSION['company_json']) ? json_decode($_SESSION['company_json'], true) : [];
+$userCompanyIdsCl = [];
+if (is_array($userCompanyJsonCl)) {
+    foreach ($userCompanyJsonCl as $c) {
+        if (isset($c['ids'])) {
+            $userCompanyIdsCl[] = $c['ids'];
+        }
+    }
+}
+$companies = [];
+try {
+    if (!empty($userCompanyIdsCl)) {
+        $placeholdersCl = implode(',', array_fill(0, count($userCompanyIdsCl), '?'));
+        $stmtCl = $pdoCl->prepare("SELECT ids, company_name, company_code, badge_bg_color, badge_text_color FROM tbl_company WHERE ids IN ($placeholdersCl) AND status = 'Active' ORDER BY company_name");
+        $stmtCl->execute($userCompanyIdsCl);
+    } else {
+        $stmtCl = $pdoCl->query("SELECT ids, company_name, company_code, badge_bg_color, badge_text_color FROM tbl_company WHERE status = 'Active' ORDER BY company_name");
+    }
+    $companies = $stmtCl->fetchAll(PDO::FETCH_ASSOC);
+} catch (Exception $e) {}
+$isSingleCompany = count($companies) <= 1;
 ?>
 <!doctype html>
 <html lang="en" class="layout-navbar-fixed layout-menu-fixed layout-wide" dir="ltr" data-skin="default" data-bs-theme="light" data-assets-path="<?= $_ENV['BASE_URL'] ?>assets/" data-template="horizontal-menu-template-no-customizer">
@@ -82,7 +106,20 @@ $clPrintSettings = getPrintSettings(null, $clCompanyId);
                                         <h5 class="mb-0">Customer Selection</h5>
                                     </div>
                                     <div class="card-body">
-                                        <div class="mb-4">
+                                        <div class="mb-3">
+                                            <label class="form-label" for="filterCompanyId">Company</label>
+                                            <select id="filterCompanyId" class="form-select" <?= $isSingleCompany ? 'readonly' : '' ?>>
+                                                <?php if (!$isSingleCompany): ?>
+                                                    <option value="All">All Companies</option>
+                                                <?php endif; ?>
+                                                <?php foreach ($companies as $c): ?>
+                                                    <option value="<?php echo htmlspecialchars($c['ids']); ?>">
+                                                        <?php echo htmlspecialchars($c['company_name']); ?>
+                                                    </option>
+                                                <?php endforeach; ?>
+                                            </select>
+                                        </div>
+                                        <div class="mb-3">
                                             <label class="form-label">Search Customer (Name/Mobile)</label>
                                             <select id="selCustomer" class="form-select select2"></select>
                                         </div>
@@ -472,13 +509,14 @@ $clPrintSettings = getPrintSettings(null, $clCompanyId);
         }
 
         function loadCustomerDependents(code) {
-            $.get('/CustomerLedgerController', { action: 'GetContracts', customer_code: code }, function(data) {
+            const companyId = $('#filterCompanyId').val() || 'All';
+            $.get('/CustomerLedgerController', { action: 'GetContracts', customer_code: code, company_id: companyId }, function(data) {
                 $('#selQuotation').empty().append('<option value="All">All Agreements</option>').attr('disabled', false);
                 (data || []).forEach(q => $('#selQuotation').append(new Option(q.text, q.id)));
             }, 'json');
 
             $('#customerContractsList').html('<div class="text-center py-3"><div class="spinner-border spinner-border-sm text-primary"></div></div>');
-            $.get('/CustomerLedgerController', { action: 'GetCustomerContractsSummary', customer_code: code }, function(res) {
+            $.get('/CustomerLedgerController', { action: 'GetCustomerContractsSummary', customer_code: code, company_id: companyId }, function(res) {
                 const contracts = (res && res.data) ? res.data : [];
                 $('#lblContractCount').text(contracts.length);
                 if (!contracts.length) {
@@ -506,11 +544,20 @@ $clPrintSettings = getPrintSettings(null, $clCompanyId);
                         </div>`;
                     }
 
+                    let compBadgeHtml = '';
+                    if (c.company_name) {
+                        const cidInt = parseInt(c.company_id || 0, 10);
+                        const bg = c.badge_bg_color || (cidInt === 2 ? '#ede9fe' : '#fee2e2');
+                        const txt = c.badge_text_color || (cidInt === 2 ? '#5b21b6' : '#991b1b');
+                        compBadgeHtml = `<div><span class="badge mt-1" style="background-color:${bg};color:${txt};">${escHtml(c.company_name)}</span></div>`;
+                    }
+
                     return `<div class="border rounded p-2 bg-light-subtle contract-summary-item">
                         <div class="d-flex justify-content-between align-items-start">
                             <div>
                                 <a href="javascript:void(0)" class="fw-bold text-primary view_contract" data-contract="${escHtml(c.agreement_no)}">${escHtml(c.agreement_no)}</a>
                                 <div class="small text-muted">${escHtml(c.vehicle_no || '-')} ${c.model_name ? '· ' + escHtml(c.model_name) : ''}</div>
+                                ${compBadgeHtml}
                             </div>
                             ${statusBadge}
                         </div>
@@ -539,6 +586,14 @@ $clPrintSettings = getPrintSettings(null, $clCompanyId);
             openEncryptedPrint('/CashMemoPrint', $(this).data('receipt'));
         });
 
+        $(document).on('change', '#filterCompanyId', function () {
+            var code = $('#txtCustomerCode').val();
+            if (code) {
+                loadCustomerDependents(code);
+                refreshLedger(code, 'All');
+            }
+        });
+
         $(document).on('change', '#selQuotation', function () {
             var contract_id = $(this).val();
             var code = $('#txtCustomerCode').val();
@@ -553,7 +608,7 @@ $clPrintSettings = getPrintSettings(null, $clCompanyId);
             ledgerTable = $('#tblLedger').DataTable({
                 ajax: {
                     url: '/CustomerLedgerController',
-                    data: { action: 'GetCustomerContractLedgerData', customer_code: code, contract_id: contract_id },
+                    data: { action: 'GetCustomerContractLedgerData', customer_code: code, contract_id: contract_id, company_id: $('#filterCompanyId').val() || 'All' },
                     dataSrc: function(json) {
                         const rows = (json && Array.isArray(json.data)) ? json.data : [];
                         currentLedgerRows = rows;
@@ -693,8 +748,11 @@ $clPrintSettings = getPrintSettings(null, $clCompanyId);
             }
             const { jsPDF } = window.jspdf;
             const doc = new jsPDF('l', 'pt', 'a4');
-            const ps = window.LEDGER_PRINT_SETTINGS || {};
-            const accentRgb = hexToRgbArray(ps.accent_color, [27, 61, 148]);
+            const selectedCompId = $('#filterCompanyId, #filter_company, #companyFilter').first().val() || 'all';
+            const ps = (typeof window.getReportPrintSettings === 'function')
+                ? window.getReportPrintSettings(selectedCompId, window.LEDGER_PRINT_SETTINGS || {})
+                : (window.LEDGER_PRINT_SETTINGS || {});
+            const accentRgb = hexToRgbArray(ps.accent_color, [155, 24, 56]);
             const pageWidth = doc.internal.pageSize.getWidth();
             const pageHeight = doc.internal.pageSize.getHeight();
             const marginX = 32;
@@ -748,30 +806,9 @@ $clPrintSettings = getPrintSettings(null, $clCompanyId);
                 alternateRowStyles: { fillColor: [248, 250, 253] },
                 margin: { top: 96, left: marginX, right: marginX, bottom: 50 },
                 didDrawPage: function (data) {
-                    if (showLogo && imgData) {
-                        try { doc.addImage(imgData, 'PNG', marginX, 18, logoW, logoH); } catch (e) {}
+                    if (typeof window.drawJsPdfReportHeader === 'function') {
+                        window.drawJsPdfReportHeader(doc, ps, marginX, pageWidth, accentRgb);
                     }
-                    doc.setFont('helvetica', 'bold');
-                    doc.setFontSize(15);
-                    doc.setTextColor(accentRgb[0], accentRgb[1], accentRgb[2]);
-                    doc.text(String(ps.company_name || 'FAST LINK CAR RENTAL'), pageWidth / 2, 30, { align: 'center' });
-
-                    doc.setFont('helvetica', 'normal');
-                    doc.setFontSize(9);
-                    doc.setTextColor(80, 90, 105);
-                    if (ps.header_subtitle) doc.text(String(ps.header_subtitle), pageWidth / 2, 43, { align: 'center' });
-                    if (ps.header_address) doc.text(String(ps.header_address), pageWidth / 2, 55, { align: 'center' });
-
-                    doc.setFontSize(8);
-                    let rightX = pageWidth - marginX;
-                    let rightY = 26;
-                    if (ps.header_phone) { doc.text('Tel: ' + String(ps.header_phone), rightX, rightY, { align: 'right' }); rightY += 11; }
-                    if (ps.header_email) { doc.text(String(ps.header_email), rightX, rightY, { align: 'right' }); rightY += 11; }
-                    if (ps.header_website) { doc.text(String(ps.header_website), rightX, rightY, { align: 'right' }); }
-
-                    doc.setDrawColor(accentRgb[0], accentRgb[1], accentRgb[2]);
-                    doc.setLineWidth(1.2);
-                    doc.line(marginX, 68, pageWidth - marginX, 68);
 
                     if (data.pageNumber === 1) {
                         doc.setFont('helvetica', 'bold');

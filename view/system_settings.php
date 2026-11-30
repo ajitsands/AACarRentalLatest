@@ -115,6 +115,63 @@ include ROOT_PATH . '/view/envinclude.php';
                                                         <label for="dateFormatSetting">Date Format</label>
                                                     </div>
                                                 </div>
+
+                                                <!-- Application Color Theme -->
+                                                <div class="col-12 col-md-6">
+                                                    <label class="form-label small fw-semibold mb-1" for="themePrimaryColor">Application Primary Color</label>
+                                                    <div class="input-group input-group-sm">
+                                                        <input type="color" class="form-control form-control-color" id="themePrimaryColor" name="theme_primary_color" value="#9b1838" style="max-width: 48px;">
+                                                        <input type="text" class="form-control" id="themePrimaryHex" value="#9b1838" maxlength="7">
+                                                    </div>
+                                                </div>
+                                                <div class="col-12 col-md-6">
+                                                    <label class="form-label small fw-semibold mb-1" for="themeSecondaryColor">Application Secondary / Accent Color</label>
+                                                    <div class="input-group input-group-sm">
+                                                        <input type="color" class="form-control form-control-color" id="themeSecondaryColor" name="theme_secondary_color" value="#381860" style="max-width: 48px;">
+                                                        <input type="text" class="form-control" id="themeSecondaryHex" value="#381860" maxlength="7">
+                                                    </div>
+                                                </div>
+                                                <div class="col-12">
+                                                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                                                        <span class="small fw-semibold text-muted">Theme Templates / Presets:</span>
+                                                        <button type="button" class="btn btn-xs btn-outline-primary" id="btnDefaultAppTheme">
+                                                            <i class="ri-restart-line me-1"></i> Set Theme to Default
+                                                        </button>
+                                                    </div>
+                                                    <?php
+                                                    $appThemePresets = [
+                                                        ['Dual-Brand Mix', '#9b1838', '#6d4c9c'],
+                                                        ['Soft Crimson & Rose', '#b8324f', '#e07a94'],
+                                                        ['Class Berry & Lavender', '#a82458', '#7c5cbf'],
+                                                        ['Warm Amber & Coral', '#e67e22', '#d94862'],
+                                                        ['Sky Blue & Indigo', '#3b82f6', '#6366f1'],
+                                                        ['Mint Teal & Seafoam', '#14b8a6', '#38bdf8'],
+                                                        ['Ocean Azure & Periwinkle', '#0ea5e9', '#818cf8'],
+                                                        ['Soft Violet & Lilac', '#7c3aed', '#a78bfa'],
+                                                        ['Sage Green & Mint', '#10b981', '#34d399'],
+                                                        ['Coral & Peach', '#f97316', '#fb7185'],
+                                                        ['Cobalt & Sky', '#2563eb', '#60a5fa'],
+                                                        ['Plum & Orchid', '#9333ea', '#c084fc'],
+                                                        ['Rosewood & Blush', '#be185d', '#f472b6'],
+                                                        ['Warm Gold & Sand', '#d97706', '#f59e0b'],
+                                                        ['Cool Slate & Ice Blue', '#475569', '#64748b'],
+                                                    ];
+                                                    ?>
+                                                    <div class="d-flex flex-wrap align-items-center gap-2">
+                                                        <?php foreach ($appThemePresets as $preset): ?>
+                                                            <button type="button"
+                                                                    class="btn btn-xs btn-outline-secondary app-theme-preset d-inline-flex align-items-center gap-1"
+                                                                    data-primary="<?= $preset[1] ?>"
+                                                                    data-secondary="<?= $preset[2] ?>">
+                                                                <span class="d-inline-flex align-items-center" style="gap:2px;">
+                                                                    <span style="width:9px;height:9px;border-radius:50%;background:<?= $preset[1] ?>;display:inline-block;"></span>
+                                                                    <span style="width:9px;height:9px;border-radius:50%;background:<?= $preset[2] ?>;display:inline-block;"></span>
+                                                                </span>
+                                                                <span><?= htmlspecialchars($preset[0]) ?></span>
+                                                            </button>
+                                                        <?php endforeach; ?>
+                                                    </div>
+                                                </div>
                                             </div>
 
                                             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-3 border-top">
@@ -183,6 +240,48 @@ include ROOT_PATH . '/view/envinclude.php';
                             </div>
                         </div>
 
+                        <!-- Company Badge Colors Master -->
+                        <div class="row g-4 mt-1">
+                            <div class="col-12">
+                                <div class="card shadow-sm border-0">
+                                    <div class="card-header d-flex flex-wrap align-items-center justify-content-between pb-3 border-bottom gap-2">
+                                        <div>
+                                            <h5 class="card-title mb-0">
+                                                <i class="ri-palette-line me-2 text-primary"></i>Company Badge Colors
+                                            </h5>
+                                            <small class="text-muted">Configure the badge background and text color for each company (displayed on Active Contracts Dashboard &amp; tables)</small>
+                                        </div>
+                                        <div class="d-flex flex-wrap gap-2">
+                                            <button type="button" class="btn btn-outline-secondary btn-sm" id="btnDefaultCompanyBadges">
+                                                <i class="ri-restart-line me-1"></i> Set to Default
+                                            </button>
+                                            <button type="button" class="btn btn-primary btn-sm" id="btnSaveCompanyBadges">
+                                                <i class="ri-save-line me-1"></i> Save Badge Colors
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="card-body pt-4">
+                                        <div class="table-responsive">
+                                            <table class="table table-bordered align-middle mb-0" id="companyBadgesTable">
+                                                <thead>
+                                                    <tr>
+                                                        <th style="width: 100px;">Code</th>
+                                                        <th>Company Name</th>
+                                                        <th style="width: 170px;">Background Color</th>
+                                                        <th style="width: 170px;">Text &amp; Border Color</th>
+                                                        <th style="width: 240px;">Live Badge Preview</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="companyBadgesBody">
+                                                    <tr><td colspan="5" class="text-center text-muted py-3">Loading companies...</td></tr>
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
                     </div>
                     <!-- / Content -->
 
@@ -224,6 +323,13 @@ include ROOT_PATH . '/view/envinclude.php';
                         $('#vatPercentage').val(parseFloat(d.vat_percentage || 10.00).toFixed(2));
                         $('#timezoneSetting').val(d.timezone || 'Asia/Bahrain').trigger('change');
                         $('#dateFormatSetting').val(d.date_format || 'Y-m-d').trigger('change');
+                        let tp = d.theme_primary_color || '#9b1838';
+                        let ts = d.theme_secondary_color || '#381860';
+                        $('#themePrimaryColor').val(tp);
+                        $('#themePrimaryHex').val(tp);
+                        $('#themeSecondaryColor').val(ts);
+                        $('#themeSecondaryHex').val(ts);
+                        applyLiveAppTheme(tp, ts);
                         updatePreview();
 
                         if (showToast) {
@@ -319,6 +425,60 @@ include ROOT_PATH . '/view/envinclude.php';
             if ($('#popupContainer').length) $('#popupContainer').hide();
         }
 
+        function applyLiveAppTheme(primary, secondary) {
+            if (!/^#[0-9a-fA-F]{6}$/.test(primary)) return;
+            if (!/^#[0-9a-fA-F]{6}$/.test(secondary)) secondary = '#381860';
+            const root = document.documentElement;
+            const r = parseInt(primary.slice(1, 3), 16);
+            const g = parseInt(primary.slice(3, 5), 16);
+            const b = parseInt(primary.slice(5, 7), 16);
+            root.style.setProperty('--brand-primary', primary);
+            root.style.setProperty('--brand-primary-rgb', `${r}, ${g}, ${b}`);
+            root.style.setProperty('--brand-primary-hover', primary);
+            root.style.setProperty('--brand-primary-active', secondary);
+            root.style.setProperty('--brand-accent', secondary);
+            root.style.setProperty('--brand-nav-gradient', `linear-gradient(135deg, #1f1b1b 0%, ${secondary} 48%, ${primary} 100%)`);
+            root.style.setProperty('--brand-menu-active', `linear-gradient(135deg, ${primary}, ${secondary})`);
+            root.style.setProperty('--brand-tint', `rgba(${r}, ${g}, ${b}, 0.08)`);
+        }
+
+        $('#themePrimaryColor').on('input change', function() {
+            $('#themePrimaryHex').val(this.value);
+            applyLiveAppTheme(this.value, $('#themeSecondaryColor').val());
+        });
+        $('#themeSecondaryColor').on('input change', function() {
+            $('#themeSecondaryHex').val(this.value);
+            applyLiveAppTheme($('#themePrimaryColor').val(), this.value);
+        });
+        $('#themePrimaryHex').on('input', function() {
+            if (/^#[0-9a-fA-F]{6}$/.test(this.value)) {
+                $('#themePrimaryColor').val(this.value);
+                applyLiveAppTheme(this.value, $('#themeSecondaryColor').val());
+            }
+        });
+        $('#themeSecondaryHex').on('input', function() {
+            if (/^#[0-9a-fA-F]{6}$/.test(this.value)) {
+                $('#themeSecondaryColor').val(this.value);
+                applyLiveAppTheme($('#themePrimaryColor').val(), this.value);
+            }
+        });
+        $(document).on('click', '.app-theme-preset', function() {
+            const p = $(this).data('primary');
+            const s = $(this).data('secondary');
+            $('#themePrimaryColor, #themePrimaryHex').val(p);
+            $('#themeSecondaryColor, #themeSecondaryHex').val(s);
+            applyLiveAppTheme(p, s);
+        });
+
+        $('#btnDefaultAppTheme').on('click', function() {
+            const defP = '#9b1838';
+            const defS = '#381860';
+            $('#themePrimaryColor, #themePrimaryHex').val(defP);
+            $('#themeSecondaryColor, #themeSecondaryHex').val(defS);
+            applyLiveAppTheme(defP, defS);
+            executeSaveSettings();
+        });
+
         function executeSaveSettings() {
             let currVal = $('#currencySetting').val() || 'BHD|BD';
             let curr = currVal.split('|');
@@ -328,7 +488,9 @@ include ROOT_PATH . '/view/envinclude.php';
                 currency_symbol: curr[1] || 'BD',
                 vat_percentage: $('#vatPercentage').val() || 10.00,
                 timezone: $('#timezoneSetting').val() || 'Asia/Bahrain',
-                date_format: $('#dateFormatSetting').val() || 'Y-m-d'
+                date_format: $('#dateFormatSetting').val() || 'Y-m-d',
+                theme_primary_color: $('#themePrimaryColor').val() || '#9b1838',
+                theme_secondary_color: $('#themeSecondaryColor').val() || '#381860'
             };
 
             $.ajax({
@@ -350,6 +512,113 @@ include ROOT_PATH . '/view/envinclude.php';
                 }
             });
         }
+
+        function loadCompanyBadges() {
+            $.ajax({
+                url: '/SystemSettingsController',
+                type: 'POST',
+                data: { action: 'get_company_badges' },
+                dataType: 'json',
+                success: function(res) {
+                    const $tbody = $('#companyBadgesBody');
+                    if (!res || !res.success || !Array.isArray(res.data) || !res.data.length) {
+                        $tbody.html('<tr><td colspan="5" class="text-center text-muted py-3">No active companies found.</td></tr>');
+                        return;
+                    }
+                    let html = '';
+                    res.data.forEach(c => {
+                        const bg = c.badge_bg_color || '#fff4e5';
+                        const fg = c.badge_text_color || '#b43c00';
+                        const nameEsc = $('<div>').text(c.company_name || '').html();
+                        const codeEsc = $('<div>').text(c.company_code || '').html();
+                        html += `
+                            <tr data-company-id="${c.ids}">
+                                <td><span class="fw-semibold">${codeEsc}</span></td>
+                                <td class="fw-semibold">${nameEsc}</td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <input type="color" class="form-control form-control-color badge-bg-input" value="${bg}" style="width: 44px; height: 34px; padding: 2px;">
+                                        <code class="small badge-bg-hex">${bg}</code>
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <input type="color" class="form-control form-control-color badge-fg-input" value="${fg}" style="width: 44px; height: 34px; padding: 2px;">
+                                        <code class="small badge-fg-hex">${fg}</code>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="badge badge-live-preview" style="background-color: ${bg}; color: ${fg}; border: 1px solid ${fg};">
+                                        <i class="ri-building-2-line me-1"></i>${nameEsc}
+                                    </span>
+                                </td>
+                            </tr>
+                        `;
+                    });
+                    $tbody.html(html);
+                }
+            });
+        }
+
+        $(document).on('input change', '.badge-bg-input, .badge-fg-input', function() {
+            const $tr = $(this).closest('tr');
+            const bg = $tr.find('.badge-bg-input').val();
+            const fg = $tr.find('.badge-fg-input').val();
+            $tr.find('.badge-bg-hex').text(bg);
+            $tr.find('.badge-fg-hex').text(fg);
+            $tr.find('.badge-live-preview').css({
+                'background-color': bg,
+                'color': fg,
+                'border': '1px solid ' + fg
+            });
+        });
+
+        $('#btnSaveCompanyBadges').on('click', function() {
+            const items = [];
+            $('#companyBadgesBody tr[data-company-id]').each(function() {
+                items.push({
+                    ids: $(this).data('company-id'),
+                    badge_bg_color: $(this).find('.badge-bg-input').val(),
+                    badge_text_color: $(this).find('.badge-fg-input').val()
+                });
+            });
+            $.ajax({
+                url: '/SystemSettingsController',
+                type: 'POST',
+                data: { action: 'save_company_badges', items: JSON.stringify(items) },
+                dataType: 'json',
+                success: function(res) {
+                    if (res && (res.status === true || res.success === true)) {
+                        setupDropdown('dropdownContent', 'success', svgSuccess + (res.message || 'Company badge colors updated'), 'click');
+                    } else {
+                        setupDropdown('dropdownContent', 'error', svgError + ((res && res.message) || 'Failed to save badge colors'), 'click');
+                    }
+                },
+                error: function() {
+                    setupDropdown('dropdownContent', 'error', svgError + 'Failed to save badge colors', 'click');
+                }
+            });
+        });
+
+        $('#btnDefaultCompanyBadges').on('click', function() {
+            $('#companyBadgesBody tr[data-company-id]').each(function() {
+                const cid = String($(this).data('company-id'));
+                const defBg = (cid === '2') ? '#f3e8ff' : '#fff4e5';
+                const defFg = (cid === '2') ? '#381860' : '#b43c00';
+                $(this).find('.badge-bg-input').val(defBg);
+                $(this).find('.badge-fg-input').val(defFg);
+                $(this).find('.badge-bg-hex').text(defBg);
+                $(this).find('.badge-fg-hex').text(defFg);
+                $(this).find('.badge-live-preview').css({
+                    'background-color': defBg,
+                    'color': defFg,
+                    'border': '1px solid ' + defFg
+                });
+            });
+            $('#btnSaveCompanyBadges').trigger('click');
+        });
+
+        loadCompanyBadges();
     });
     </script>
 </body>

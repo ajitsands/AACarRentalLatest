@@ -440,9 +440,14 @@
     <div id="tab-dc-terms" class="content">
         <div class="d-flex justify-content-between align-items-center mb-3">
             <h6 class="fw-bold text-primary mb-0">Terms & Conditions</h6>
-            <button id="dc_btn_terms_condition" class="btn btn-primary btn-sm">
-                <span class="ri-settings-3-line me-1"></span> Manage Terms
-            </button>
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-outline-primary btn-sm btn-open-contract-conditions">
+                    <span class="ri-list-settings-line me-1"></span> Contract Conditions
+                </button>
+                <button id="dc_btn_terms_condition" class="btn btn-primary btn-sm">
+                    <span class="ri-settings-3-line me-1"></span> Manage Terms
+                </button>
+            </div>
         </div>
         
         <div class="d-flex gap-4 mb-3 border-bottom pb-2">
@@ -532,6 +537,56 @@
                         <span class="visually-hidden">Next</span>
                     </button>
                 </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Contract Conditions Settings Modal -->
+<div class="modal fade" id="contractConditionsModal" tabindex="-1" style="z-index: 10080 !important;">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header custom-modal-header">
+                <h5 class="modal-title"><i class="ri-list-settings-line me-2"></i>Contract Settings — Conditions Configurator</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <div class="d-flex align-items-center gap-2">
+                        <label for="condCompanySelect" class="fw-semibold mb-0">Company:</label>
+                        <select id="condCompanySelect" class="form-select form-select-sm" style="min-width: 220px;"></select>
+                    </div>
+                    <button type="button" id="btnAddContractConditionRow" class="btn btn-sm btn-success">
+                        <i class="ri-add-line me-1"></i> Add Condition
+                    </button>
+                </div>
+
+                <div class="alert alert-info py-2 px-3 small mb-3">
+                    Configure contract conditions in <strong>English</strong>, <strong>Arabic</strong>, or both (leave either language blank if not needed). Use <code>{EXTRA_DAY_RATE}</code> in Value to automatically display the contract's daily extra rate (e.g. <code>BD 5.000/- For Day</code>).
+                </div>
+
+                <div class="table-responsive">
+                    <table class="table table-bordered table-sm align-middle mb-0" id="contractConditionsTable">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width: 45px;" class="text-center">#</th>
+                                <th>Condition (English)</th>
+                                <th class="text-end">Condition (Arabic / عربي)</th>
+                                <th style="width: 210px;">Value / Rate</th>
+                                <th style="width: 120px;" class="text-center">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="contractConditionsTbody">
+                            <tr><td colspan="5" class="text-center text-muted py-3">Loading conditions...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer border-top d-flex justify-content-between">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" id="btnSaveContractConditions" class="btn btn-primary">
+                    <i class="ri-save-line me-1"></i> Save Conditions
+                </button>
             </div>
         </div>
     </div>

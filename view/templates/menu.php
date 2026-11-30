@@ -314,12 +314,6 @@
                <div data-i18n="Cheques Collection">Cheques Collection</div>
              </a>
            </li>
-           <li class="menu-item <?php if ($decrypt[0] == '5-2') { echo 'active'; } ?>" data-permission="fund_flow_report_access">
-             <a href="/FundFlow?val=<?php echo $this->encryption->encrypt('5,5-2'); ?>" class="menu-link">
-               <i class="menu-icon icon-base ri ri-line-chart-line"></i>
-               <div data-i18n="Fund Flow Report">Fund Flow Report</div>
-             </a>
-           </li>
             <li class="menu-item <?php if ($decrypt[0] == '5-6') { echo 'active'; } ?>" data-permission="unbilled_contracts_access">
              <a href="/UnbilledContracts?val=<?php echo $this->encryption->encrypt('5,5-6'); ?>" class="menu-link">
                <i class="menu-icon icon-base ri ri-file-warning-line"></i>
@@ -329,7 +323,7 @@
          </ul>
        </li>
        
-        <li class="menu-item <?php if (($decrypt[0] ?? '') == '6' && !in_array($menuSubCode, ['6-1', '6-2', '6-6', '6-7', '6-8', '6-9', '6-10'], true) && !in_array($menuRoute, ['NonRevenueTicketReport', 'ReturnReport', 'ContractHistoryReport', 'ContractReturnOverdueReport', 'VehicleInsight', 'VehicleMovementReport', 'VehicleUtilizationReport'], true)) { echo 'active'; } ?>">
+        <li class="menu-item <?php if ((($decrypt[0] ?? '') == '6' || $menuRoute === 'FundFlow') && !in_array($menuSubCode, ['6-1', '6-2', '6-6', '6-7', '6-8', '6-9', '6-10'], true) && !in_array($menuRoute, ['NonRevenueTicketReport', 'ReturnReport', 'ContractHistoryReport', 'ContractReturnOverdueReport', 'VehicleInsight', 'VehicleMovementReport', 'VehicleUtilizationReport'], true)) { echo 'active'; } ?>">
                  <a href="javascript:void(0)" class="menu-link menu-toggle">
                    <i class="menu-icon icon-base ri ri-bar-chart-box-line"></i>
                    <div data-i18n="Reports">Reports</div>
@@ -351,6 +345,12 @@
                       <a href="/DailyCashReport?val=<?php echo $this->encryption->encrypt('6,6-5'); ?>" class="menu-link">
                         <i class="menu-icon icon-base ri ri-funds-line"></i>
                         <div data-i18n="Daily Cash Report">Daily Cash Report</div>
+                      </a>
+                    </li>
+                     <li class="menu-item <?php if ($decrypt[0] == '5-2' || $menuRoute === 'FundFlow') { echo 'active'; } ?>" data-permission="fund_flow_report_access">
+                      <a href="/FundFlow?val=<?php echo $this->encryption->encrypt('6,5-2'); ?>" class="menu-link">
+                        <i class="menu-icon icon-base ri ri-line-chart-line"></i>
+                        <div data-i18n="Fund Flow Report">Fund Flow Report</div>
                       </a>
                     </li>
                  </ul>
@@ -459,6 +459,7 @@ if (empty($_GET['embed_return']) || $_GET['embed_return'] !== '1') {
         'RegisterVehicles'            => ['Vehicle Master', 'Register vehicles, specifications, pricing preview, insurance, and passing.', 'ri-car-line'],
         'SoldVehicles'                => ['Sold Vehicles', 'Record vehicle sales and automatically mark vehicles as Sold.', 'ri-price-tag-3-line'],
         'RegisterDrivers'             => ['Drivers Master', 'Register and manage company drivers and license details.', 'ri-steering-2-line'],
+        'Customers'                   => ['Customers Master', 'Register and manage individual and corporate customers.', 'ri-user-3-line'],
         'RegisterStaff'               => ['Staff Master', 'Manage staff profiles and contact details.', 'ri-team-line'],
         'OutsourcingCompany'          => ['Outsourcing Companies Master', 'Manage external fleet outsourcing partner companies.', 'ri-building-2-line'],
         'GarageAndServiceMaster'      => ['Garage & Service Master', 'Manage service garages, maintenance categories, and service items.', 'ri-tools-line'],
@@ -502,21 +503,46 @@ if (empty($_GET['embed_return']) || $_GET['embed_return'] !== '1') {
             #globalPageHeader + .container-p-y,
             #globalPageHeader + .container-fluid,
             #globalPageHeader + .container-xxl,
-            #globalPageHeader + .layout-demo-placeholder > .container-p-y {
-                padding-top: 6px !important;
+            #globalPageHeader + * .container-p-y,
+            #globalPageHeader + * > .container-p-y,
+            .content-wrapper > .container-fluid .container-p-y,
+            .content-wrapper > .container-xxl .container-p-y,
+            .layout-demo-placeholder > .container-p-y {
+                padding-top: 8px !important;
                 margin-top: 0 !important;
             }
+            /* Prevent nested container-fluid/container-xxl from adding double left/right padding */
+            .content-wrapper > .container-fluid .container-fluid,
+            .content-wrapper > .container-xxl .container-fluid,
+            .content-wrapper > .container-fluid .container-xxl,
+            .content-wrapper > .container-xxl .container-xxl {
+                padding-left: 0 !important;
+                padding-right: 0 !important;
+            }
+            #globalPageHeader h4 {
+                color: var(--brand-primary, #9b1838) !important;
+                font-size: 1.35rem !important;
+                font-weight: 700 !important;
+                display: flex;
+                align-items: center;
+                gap: 0.45rem;
+            }
+            #globalPageHeader .d-flex {
+                border-bottom: 1px solid var(--brand-border-subtle, rgba(155, 24, 56, 0.16));
+                padding-bottom: 10px;
+                margin-bottom: 4px !important;
+            }
             @media (min-width: 992px) {
-                #globalPageHeader { padding-top: 52px !important; padding-bottom: 0 !important; }
+                #globalPageHeader { padding-top: 44px !important; padding-bottom: 0 !important; }
             }
             @media (max-width: 991.98px) {
-                #globalPageHeader { padding-top: 12px !important; padding-bottom: 0 !important; }
+                #globalPageHeader { padding-top: 10px !important; padding-bottom: 0 !important; }
             }
         </style>
         <div class="container-fluid pb-0" id="globalPageHeader">
             <div class="d-flex justify-content-between align-items-center mb-1">
                 <div>
-                    <h4 class="fw-bold mb-1" style="color: #1b3d94;">
+                    <h4 class="fw-bold mb-1" style="color: var(--brand-primary, #9b1838);">
                         <i class="<?= htmlspecialchars($pIcon) ?> me-1"></i> <?= htmlspecialchars($pTitle) ?>
                     </h4>
                     <p class="text-muted mb-0"><?= htmlspecialchars($pDesc) ?></p>

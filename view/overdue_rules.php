@@ -8,7 +8,7 @@
   data-assets-path="<?= $_ENV['BASE_URL'] ?>assets/"
   data-template="horizontal-menu-template-no-customizer">
 <head>
-  <title>Overdue Calculation Rules - Fastlink Car Rental</title>
+  <title>Overdue Calculation Rules - AA Car Rental</title>
   <?php include ROOT_PATH . '/view/templates/head.php'; ?>
 </head>
 <body>
@@ -191,6 +191,116 @@
                             Past 1-hour grace period → 3 overdue hours.<br>
                             Overdue = <code>3 × 3.000 = <strong>9.000 BHD</strong></code>.
                           </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Unbilled Contracts Logic & Rules -->
+              <div class="col-12">
+                <div class="card border-0 shadow-sm">
+                  <div class="card-header border-bottom">
+                    <h6 class="mb-0 fw-bold"><i class="ri-file-warning-line me-2 text-primary"></i>Unbilled Contracts Logic &amp; Rules</h6>
+                  </div>
+                  <div class="card-body">
+                    <div class="row g-3">
+                      <div class="col-md-4">
+                        <div class="p-3 rounded h-100" style="background: var(--brand-tint, #fcf1f4); border: 1px solid var(--brand-border-subtle, #e8b8c8);">
+                          <h6 class="fw-bold mb-2" style="color: var(--brand-primary, #9b1838);">
+                            <i class="ri-calendar-check-line me-1"></i> 1. As On Date &amp; Eligible Contracts
+                          </h6>
+                          <ul class="mb-0 small ps-3">
+                            <li><strong>As On Date Presets:</strong> Defaults to <code>As On Today</code> (<code>1st of Current Month &rarr; Today</code>) so only accrued unbilled days up to today are flagged. Also supports <code>Full Current Month</code>, <code>Last Month</code>, <code>Year-to-Date</code>, and <code>Custom Range</code>.</li>
+                            <li><strong>Contract Status Filter:</strong> Supports <code>All</code> (excludes <code>Cancelled</code>), <code>Rentout</code> (includes <code>Rentout</code> &amp; <code>Extended</code>), and <code>Closed</code>.</li>
+                            <li><strong>Active / Extended Period:</strong> Includes contracts whose base rental period or extension (<code>tbl_vehicle_contract_extensions</code>) overlaps the selected date range.</li>
+                            <li><strong>Effective End Date:</strong> For <code>Returned</code> or <code>Closed</code> contracts, uses <code>return_date</code> (when recorded) instead of scheduled end date so earlier-returned contracts are not flagged in later periods.</li>
+                          </ul>
+                        </div>
+                      </div>
+                      <div class="col-md-4">
+                        <div class="p-3 rounded h-100 border bg-light-subtle">
+                          <h6 class="fw-bold mb-2 text-success">
+                            <i class="ri-file-check-line me-1"></i> 2. Billed vs Unbilled Check (Monthly Billing Cycle Safe)
+                          </h6>
+                          <ul class="mb-0 small ps-3">
+                            <li><strong>Finalized Invoices Only:</strong> Checks <code>invoices</code> where <code>COALESCE(draft, 'No') = 'No'</code> (draft invoices do <em>not</em> mark a contract as billed).</li>
+                            <li><strong>Full Period Day Coverage:</strong> Calculates the contract's active window inside the selected range (<code>GREATEST(Contract Start, From Date)</code> to <code>LEAST(Effective End, As On Date)</code>). A contract is hidden <em>only</em> when finalized invoice line items (<code>period_from</code> &rarr; <code>period_to</code>) cover <strong>100% of those days</strong>.</li>
+                            <li><strong>Mid-Month Billing Cycles:</strong> If a contract is billed from 15 Jan &ndash; 14 Feb and you check February, the remaining days (15 Feb &ndash; 28 Feb) are still unbilled, so the contract <strong>remains listed</strong> with its <code>Billed upto</code> date until the next cycle is invoiced.</li>
+                          </ul>
+                        </div>
+                      </div>
+                      <div class="col-md-4">
+                        <div class="p-3 rounded h-100 border bg-light-subtle">
+                          <h6 class="fw-bold mb-2 text-primary">
+                            <i class="ri-building-line me-1"></i> 3. Company Privilege &amp; Quick Actions
+                          </h6>
+                          <ul class="mb-0 small ps-3">
+                            <li><strong>Company Scope:</strong> Filtered by the selected <strong>Company</strong> dropdown and always restricted to the companies permitted in your user profile (<code>$_SESSION['company_json']</code>).</li>
+                            <li><strong>Row Actions:</strong> <code>View</code> opens the full Contract Details modal (with Extensions, Replacements, Survey, Signatures &amp; Ledger), <code>Ledger</code> opens the Contract Ledger &amp; Receipts modal, <code>Invoices</code> lists all finalized invoices for the agreement (sorted by Invoice Date descending) with direct Print, and <code>Print</code> opens the Agreement PDF.</li>
+                          </ul>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Fund Flow Statement Rules & Calculation Logic -->
+              <div class="col-12">
+                <div class="card border-0 shadow-sm">
+                  <div class="card-header border-bottom">
+                    <h6 class="mb-0 fw-bold"><i class="ri-funds-line me-2 text-success"></i>Fund Flow Statement Rules &amp; Calculation Logic</h6>
+                  </div>
+                  <div class="card-body">
+                    <div class="row g-3">
+                      <div class="col-md-6">
+                        <div class="p-3 rounded h-100" style="background: var(--brand-tint, #fcf1f4); border: 1px solid var(--brand-border-subtle, #e8b8c8);">
+                          <h6 class="fw-bold mb-2" style="color: var(--brand-primary, #9b1838);">
+                            <i class="ri-calendar-check-line me-1"></i> 1. Date &amp; Company Attribution
+                          </h6>
+                          <ul class="mb-0 small ps-3">
+                            <li><strong>Effective Date:</strong> Cheques use <code>Cheque Date</code> (falling back to <code>Entry Date</code>); all other entries use <code>Entry Date</code>.</li>
+                            <li><strong>Company Scope:</strong> Filtered by the selected Company (defaulting to your permitted companies in <code>$_SESSION['company_json']</code>), using the entry's company or its linked contract's company.</li>
+                          </ul>
+                        </div>
+                      </div>
+                      <div class="col-md-6">
+                        <div class="p-3 rounded h-100 border bg-light-subtle">
+                          <h6 class="fw-bold mb-2 text-success">
+                            <i class="ri-arrow-down-circle-line me-1"></i> 2. Inflows &amp; Receivables
+                          </h6>
+                          <ul class="mb-0 small ps-3">
+                            <li><strong>Total Billed:</strong> Sum of all <code>Debit</code> entries in the selected date range.</li>
+                            <li><strong>Realized Inflow:</strong> <code>Cash</code> + <code>Bank Transfer</code> + <code>Card / Benefit</code> + <code>Collected Cheques</code> + <code>Other</code>.</li>
+                            <li><strong>Unpaid Balance (Net Receivables):</strong> <code>Total Billed &minus; Realized Inflow</code>.</li>
+                            <li><strong>Expected In:</strong> <code>Unpaid Balance + Pending Cheques</code>.</li>
+                          </ul>
+                        </div>
+                      </div>
+                      <div class="col-md-6">
+                        <div class="p-3 rounded h-100 border bg-light-subtle">
+                          <h6 class="fw-bold mb-2 text-warning">
+                            <i class="ri-bank-card-line me-1"></i> 3. Cheque Status Rules
+                          </h6>
+                          <ul class="mb-0 small ps-3">
+                            <li><strong>Pending Cheques:</strong> Cheques with status <code>Pending</code> (or unset) dated within the selected range.</li>
+                            <li><strong>Backdate Overdue:</strong> Pending cheques dated <em>before</em> the selected <code>From Date</code>. Click the card to Collect, Bounce, or Revoke them.</li>
+                            <li><strong>Collected vs Bounced:</strong> Only <code>Collected</code> cheques count toward Realized Inflow; <code>Bounced</code> cheques are excluded and shown separately.</li>
+                          </ul>
+                        </div>
+                      </div>
+                      <div class="col-md-6">
+                        <div class="p-3 rounded h-100 border bg-light-subtle">
+                          <h6 class="fw-bold mb-2 text-danger">
+                            <i class="ri-scales-3-line me-1"></i> 4. Outflows &amp; Net Cash Flow
+                          </h6>
+                          <ul class="mb-0 small ps-3">
+                            <li><strong>Total Outflow:</strong> Finalized <code>Expense Vouchers</code> (non-draft) + <code>Approved Refunds</code> in the selected range.</li>
+                            <li><strong>Net Cash Flow:</strong> <code>Realized Inflow &minus; Total Outflow</code>.</li>
+                            <li><strong>Monthly Drill-Down:</strong> Click any bar in the <em>Monthly Fund Flow Timeline</em> to inspect customer-level unpaid balances and pending cheques for that month.</li>
+                          </ul>
                         </div>
                       </div>
                     </div>

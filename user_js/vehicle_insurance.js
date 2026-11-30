@@ -158,7 +158,10 @@ function initDataTable() {
                     if (gear)              badges += `<span class="badge me-1 mb-1" style="background-color:#ede9fe;color:#6d28d9;"><i class="ri-settings-4-line me-1"></i>${esc(gear)}</span>`;
 
                     let meta = `<span class="text-muted me-2"><i class="ri-barcode-line me-1"></i>Chassis: <strong>${esc(row.chassis_number || 'N/A')}</strong></span>`;
-                    meta += `<span class="text-success me-2"><i class="ri-building-4-line me-1"></i>${esc(row.ownership_company || 'N/A')}</span>`;
+                    const compBadge = (typeof window.renderCompanyBadgeHtml === 'function')
+                        ? window.renderCompanyBadgeHtml(row.ownership_company, row.company_id, 'me-2')
+                        : `<span class="text-success me-2"><i class="ri-building-4-line me-1"></i>${esc(row.ownership_company || 'N/A')}</span>`;
+                    meta += compBadge;
                     if (row.is_outsourced === 'Yes') {
                         meta += `<span class="badge bg-label-warning"><i class="ri-share-forward-line me-1"></i>Outsource: ${esc(row.outsourcing_company || row.outsourcing_company_name || 'N/A')}</span>`;
                     }

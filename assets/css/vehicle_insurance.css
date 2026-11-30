@@ -1,8 +1,8 @@
 /* Vehicle Insurance Timeline CSS */
 #insuranceTable thead th {
-    background: #eef3fc !important;
-    color: #1b3d94 !important;
-    border-bottom: 2px solid #1b3d94 !important;
+    background: var(--brand-tint, #fcf1f4) !important;
+    color: var(--brand-primary, #9b1838) !important;
+    border-bottom: 2px solid var(--brand-primary, #9b1838) !important;
     font-weight: 600;
 }
 .timeline-container {

@@ -231,7 +231,7 @@ if ($action == 'get_refunds') {
     $stmt = $pdo->prepare("
         SELECT r.*,
                c.customer_name, c.customer_mobile, c.customer_cr_cpr,
-               comp.company_name,
+               comp.ids AS company_id, comp.company_name, comp.badge_bg_color, comp.badge_text_color,
                vc.ids AS contract_id,
                vc.agreement_group_ref_no AS booking_no,
                vc.vehicle_no,

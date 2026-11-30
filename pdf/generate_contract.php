@@ -237,7 +237,7 @@ class AA_Contract_PDF extends TCPDF {
         $yLeft = 5;
         $logoPath = !empty($ps['show_logo']) ? ($ps['logo_abs_path'] ?? '') : '';
         if (!empty($ps['show_logo']) && ($logoPath === '' || !file_exists($logoPath))) {
-            $fallback = dirname(__DIR__) . '/assets/img/logo_new/fastlinklogoblue.png';
+            $fallback = dirname(__DIR__) . '/assets/img/logo_new/logo.png';
             if (file_exists($fallback)) {
                 $logoPath = $fallback;
             }
@@ -398,171 +398,257 @@ if (!empty($data['hirer_signature'])) {
 }
 $renterNameDisp = !empty($data['hirer_name']) ? $data['hirer_name'] : $custName;
 
+$accentRgb = $printSettings['accent_rgb'] ?? [27, 61, 148];
+$accentHex = $printSettings['accent_color'] ?? '#1b3d94';
+if (!preg_match('/^#[0-9a-fA-F]{6}$/', $accentHex)) {
+    $accentHex = sprintf('#%02x%02x%02x', $accentRgb[0], $accentRgb[1], $accentRgb[2]);
+}
+$tintHex = sprintf(
+    '#%02x%02x%02x',
+    (int)round($accentRgb[0] * 0.08 + 255 * 0.92),
+    (int)round($accentRgb[1] * 0.08 + 255 * 0.92),
+    (int)round($accentRgb[2] * 0.08 + 255 * 0.92)
+);
+$midTintHex = sprintf(
+    '#%02x%02x%02x',
+    (int)round($accentRgb[0] * 0.16 + 255 * 0.84),
+    (int)round($accentRgb[1] * 0.16 + 255 * 0.84),
+    (int)round($accentRgb[2] * 0.16 + 255 * 0.84)
+);
+
+$isDaily   = (strpos($rateTypeStr, 'DAILY') !== false || strpos($rateTypeStr, 'DAY') !== false);
+$isWeekly  = (strpos($rateTypeStr, 'WEEK') !== false);
+$isMonthly = (strpos($rateTypeStr, 'MONTH') !== false);
+$isYearly  = (strpos($rateTypeStr, 'YEAR') !== false);
+
+$rateMark = function ($active) {
+    return $active ? '<b>&#10003;</b>' : '&nbsp;';
+};
+
+// Load customizable Contract Conditions from tbl_contract_conditions (per company)
+$contractConditions = [];
+$compIdInt = (int)($data['company_id'] ?? 1);
+$resCondTbl = @$mysqli->query("SHOW TABLES LIKE 'tbl_contract_conditions'");
+if ($resCondTbl && $resCondTbl->num_rows > 0) {
+    $stCond = $mysqli->prepare("SELECT label_en, label_ar, condition_value FROM tbl_contract_conditions WHERE company_id = ? AND is_active = 1 ORDER BY sort_order ASC, ids ASC");
+    if ($stCond) {
+        $stCond->bind_param("i", $compIdInt);
+        $stCond->execute();
+        $resCond = $stCond->get_result();
+        while ($cRow = $resCond->fetch_assoc()) {
+            $contractConditions[] = $cRow;
+        }
+    }
+}
+if (empty($contractConditions)) {
+    $contractConditions = [
+        ['label_en' => 'Limit of KM Per Day', 'label_ar' => 'الحد الأقصى للكيلومترات في اليوم', 'condition_value' => '100 KM'],
+        ['label_en' => 'Exceeding KM Every 500 KM', 'label_ar' => 'تعدي الكيلومتر لكل 500 كم', 'condition_value' => 'BD 16.500/-'],
+        ['label_en' => 'Less Fuel', 'label_ar' => 'إرجاع السيارة بدون وقود', 'condition_value' => 'BD 5/-'],
+        ['label_en' => 'Deductible', 'label_ar' => 'مبلغ التحمل', 'condition_value' => 'BD 200/-'],
+        ['label_en' => 'Deductible under 25 year', 'label_ar' => 'مبلغ التحمل لعمر أقل من 25 سنة', 'condition_value' => 'BD 500/-'],
+        ['label_en' => 'Deductible under 2 years driving Exp', 'label_ar' => 'مبلغ التحمل لخبرة السياقة أقل من سنتين', 'condition_value' => 'BD 500/-'],
+        ['label_en' => 'Rent for Extra days', 'label_ar' => 'مبلغ إيجار الأيام الإضافية', 'condition_value' => '{EXTRA_DAY_RATE}'],
+    ];
+}
+
+$extraRateFormatted = 'BD ' . number_format($unitPriceNum, 3) . '/- For Day';
+$conditionsRowsHtml = '';
+foreach ($contractConditions as $cIdx => $cItem) {
+    $cEn = trim((string)($cItem['label_en'] ?? ''));
+    $cAr = trim((string)($cItem['label_ar'] ?? ''));
+    $cVal = trim((string)($cItem['condition_value'] ?? ''));
+    $cVal = str_replace('{EXTRA_DAY_RATE}', $extraRateFormatted, $cVal);
+    $rowClass = ($cIdx % 2 === 0) ? ' class="tint-cell"' : '';
+    $conditionsRowsHtml .= '
+    <tr' . $rowClass . '>
+        <td width="38%" class="lbl-en" style="border-bottom: 0.35px solid #cbd5e1;">' . ($cEn !== '' ? htmlspecialchars($cEn) : '&nbsp;') . '</td>
+        <td width="24%" align="center" style="border-bottom: 0.35px solid #cbd5e1; border-left: 0.45px solid #cbd5e1; border-right: 0.45px solid #cbd5e1; color: #000000;"><b>' . htmlspecialchars($cVal) . '</b></td>
+        <td width="38%" class="lbl-ar" style="border-bottom: 0.35px solid #cbd5e1;">' . ($cAr !== '' ? htmlspecialchars($cAr) : '&nbsp;') . '</td>
+    </tr>';
+}
+
 $html = '
 <style>
-    table.agr-table { width: 100%; border-collapse: collapse; font-family: dejavusans; font-size: 7.8pt; border: 0.75px solid #1b3d94; }
-    table.agr-table td { border-left: 0.6px solid #cbd5e1; border-right: 0.6px solid #cbd5e1; border-top: none; border-bottom: 0.25px solid #e2e8f0; padding: 2.6px 6px; }
-    table.agr-table tr.sec-top td { border-top: 0.75px solid #1b3d94; }
-    table.agr-table tr.sec-bot td { border-bottom: 0.75px solid #1b3d94; }
-    .lbl-en { width: 28%; color: #1e293b; }
-    .val-mid { width: 44%; text-align: center; color: #000000; }
-    .lbl-ar { width: 28%; text-align: right; color: #1e293b; }
-    .cond-hdr { background-color: #eef2ff; color: #1b3d94; font-weight: bold; border-top: 0.75px solid #1b3d94; border-bottom: 0.75px solid #1b3d94; padding: 3px 6px; }
+    .hdr-dark { background-color: ' . $accentHex . '; color: #ffffff; font-weight: bold; text-align: center; font-size: 6.8pt; }
+    .hdr-bar { background-color: ' . $accentHex . '; color: #ffffff; font-weight: bold; font-size: 7.4pt; padding: 2.5px 6px; }
+    .tint-cell { background-color: ' . $tintHex . '; }
+    .mid-tint { background-color: ' . $midTintHex . '; }
+    .lbl-en { color: #1e293b; font-size: 7.2pt; }
+    .lbl-ar { color: #1e293b; font-size: 7.2pt; text-align: right; }
+    .val-txt { color: #000000; font-size: 7.4pt; }
     .ql-align-right { text-align: right; }
     .ql-align-center { text-align: center; }
     .ql-align-justify { text-align: justify; }
     .tc-box p { margin: 0; }
 </style>
 
-<table class="agr-table">
-    <tr class="sec-top">
-        <td class="lbl-en"><b>Agreement No.</b></td>
-        <td class="val-mid"><b>' . htmlspecialchars($agreeDisplay) . '</b></td>
-        <td class="lbl-ar"><b>رقم الاتفاقية</b></td>
+<!-- Top Meta Bar: Date & Agreement No. -->
+<table width="100%" cellpadding="2.5" cellspacing="0" style="font-family: dejavusans; font-size: 7.6pt; border: 0.9px solid ' . $accentHex . '; margin-bottom: 3px;">
+    <tr>
+        <td width="17%" class="tint-cell" style="border-right: 0.5px solid ' . $accentHex . ';"><b>Date / التاريخ:</b></td>
+        <td width="23%" style="border-right: 0.9px solid ' . $accentHex . ';"><b>' . htmlspecialchars($receivedDate) . '</b></td>
+        <td width="22%" class="hdr-dark" style="font-size: 7.3pt;">Agreement No. / رقم الاتفاقية</td>
+        <td width="38%" align="center" class="tint-cell"><b style="color: ' . $accentHex . '; font-size: 8.1pt;">' . htmlspecialchars($agreeDisplay) . '</b></td>
+    </tr>
+</table>
+
+<!-- Customer Information Card -->
+<table width="100%" cellpadding="2.2" cellspacing="0" style="font-family: dejavusans; font-size: 7.3pt; border: 0.9px solid ' . $accentHex . '; margin-bottom: 3px;">
+    <tr>
+        <td width="18%" class="lbl-en" style="border-bottom: 0.35px solid #cbd5e1;"><b>Customer Name</b></td>
+        <td width="64%" align="center" class="val-txt" style="border-bottom: 0.35px solid #cbd5e1;"><b>' . htmlspecialchars(strtoupper($custName)) . '</b></td>
+        <td width="18%" class="lbl-ar" style="border-bottom: 0.35px solid #cbd5e1;"><b>الإسم</b></td>
     </tr>
     <tr>
-        <td class="lbl-en">Customer Name</td>
-        <td class="val-mid"><b>' . htmlspecialchars(strtoupper($custName)) . '</b></td>
-        <td class="lbl-ar">الإسم</td>
+        <td class="lbl-en" style="border-bottom: 0.35px solid #cbd5e1;">Address</td>
+        <td align="center" class="val-txt" style="border-bottom: 0.35px solid #cbd5e1;">' . htmlspecialchars(strtoupper($custAddress)) . '</td>
+        <td class="lbl-ar" style="border-bottom: 0.35px solid #cbd5e1;">العنوان</td>
     </tr>
     <tr>
-        <td class="lbl-en">CPR.</td>
-        <td class="val-mid">' . htmlspecialchars($custCpr) . '</td>
-        <td class="lbl-ar">الرقم الشخصي</td>
+        <td colspan="3" style="padding: 0;">
+            <table width="100%" cellpadding="2.1" cellspacing="0" style="font-size: 7.2pt;">
+                <tr>
+                    <td width="12%" class="hdr-dark">CPR<br>الرقم الشخصي</td>
+                    <td width="21%" align="center" style="border-right: 0.6px solid ' . $accentHex . ';"><b>' . htmlspecialchars($custCpr) . '</b></td>
+                    <td width="13%" class="hdr-dark">Mobile No.<br>أرقام الاتصال</td>
+                    <td width="22%" align="center" style="border-right: 0.6px solid ' . $accentHex . ';"><b>' . htmlspecialchars($custMobile !== '' ? 'M : ' . $custMobile : '-') . '</b></td>
+                    <td width="13%" class="hdr-dark">Nationality<br>الجنسية</td>
+                    <td width="19%" align="center">' . htmlspecialchars($custNation) . '</td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+</table>
+
+<!-- Balanced Two-Column Middle Section (7 rows each side for exact vertical alignment) -->
+<table width="100%" cellpadding="0" cellspacing="0" style="font-family: dejavusans; margin-bottom: 3px;">
+    <tr>
+        <!-- LEFT COLUMN (49%): Vehicle & Mileage Details -->
+        <td width="49%" valign="top">
+            <table width="100%" cellpadding="2.2" cellspacing="0" style="border: 0.9px solid ' . $accentHex . '; font-size: 7.2pt;">
+                <tr>
+                    <td colspan="3" class="hdr-bar">Vehicle &amp; Mileage Details &nbsp;/&nbsp; بيانات المركبة والكيلومتر</td>
+                </tr>
+                <tr>
+                    <td width="30%" class="lbl-en" style="border-bottom: 0.35px solid #cbd5e1;">Car (Type)</td>
+                    <td width="44%" align="center" class="val-txt" style="border-bottom: 0.35px solid #cbd5e1;"><b>' . htmlspecialchars(strtoupper($carModelCat)) . '</b></td>
+                    <td width="26%" class="lbl-ar" style="border-bottom: 0.35px solid #cbd5e1;">نوع المركبة</td>
+                </tr>
+                <tr>
+                    <td class="lbl-en" style="border-bottom: 0.35px solid #cbd5e1;">Model (Year)</td>
+                    <td align="center" class="val-txt" style="border-bottom: 0.35px solid #cbd5e1;">' . htmlspecialchars($carYear) . '</td>
+                    <td class="lbl-ar" style="border-bottom: 0.35px solid #cbd5e1;">الطراز</td>
+                </tr>
+                <tr>
+                    <td class="lbl-en" style="border-bottom: 0.35px solid #cbd5e1;">Reg. No.</td>
+                    <td align="center" class="val-txt" style="border-bottom: 0.35px solid #cbd5e1;"><b>' . htmlspecialchars($carRegNo) . '</b></td>
+                    <td class="lbl-ar" style="border-bottom: 0.35px solid #cbd5e1;">رقم المركبة</td>
+                </tr>
+                <tr>
+                    <td class="lbl-en" style="border-bottom: 0.35px solid #cbd5e1;">Fuel Level</td>
+                    <td align="center" class="val-txt" style="border-bottom: 0.35px solid #cbd5e1;">' . htmlspecialchars($fuelDisplay) . '</td>
+                    <td class="lbl-ar" style="border-bottom: 0.35px solid #cbd5e1;">نسبة الوقود</td>
+                </tr>
+                <tr>
+                    <td class="lbl-en" style="border-bottom: 0.35px solid #cbd5e1;">KM / Out</td>
+                    <td align="center" class="val-txt" style="border-bottom: 0.35px solid #cbd5e1;">' . number_format($kmOutVal) . '</td>
+                    <td class="lbl-ar" style="border-bottom: 0.35px solid #cbd5e1;">الكيلومتر عند التسليم</td>
+                </tr>
+                <tr>
+                    <td class="lbl-en" style="border-bottom: 0.35px solid #cbd5e1;">Mileage In</td>
+                    <td align="center" class="val-txt" style="border-bottom: 0.35px solid #cbd5e1;">' . ($kmInVal > 0 ? number_format($kmInVal) : '-') . '</td>
+                    <td class="lbl-ar" style="border-bottom: 0.35px solid #cbd5e1;">الكيلومتر عند الاستلام</td>
+                </tr>
+                <tr class="tint-cell">
+                    <td class="lbl-en"><b>Total Mileage</b></td>
+                    <td align="center" class="val-txt"><b>' . ($kmUsedVal > 0 ? number_format($kmUsedVal) : '-') . '</b></td>
+                    <td class="lbl-ar"><b>اجمالي الكيلومتر</b></td>
+                </tr>
+            </table>
+        </td>
+
+        <td width="1.5%">&nbsp;</td>
+
+        <!-- RIGHT COLUMN (49.5%): Driver, License & Rental Period -->
+        <td width="49.5%" valign="top">
+            <table width="100%" cellpadding="2.2" cellspacing="0" style="border: 0.9px solid ' . $accentHex . '; font-size: 7.2pt;">
+                <tr>
+                    <td colspan="3" class="hdr-bar">Driver &amp; Rental Period &nbsp;/&nbsp; السائق وفترة الإيجار</td>
+                </tr>
+                <tr>
+                    <td width="32%" class="lbl-en" style="border-bottom: 0.35px solid #cbd5e1;">License No.</td>
+                    <td width="40%" align="center" class="val-txt" style="border-bottom: 0.35px solid #cbd5e1;"><b>' . htmlspecialchars($licNo) . '</b></td>
+                    <td width="28%" class="lbl-ar" style="border-bottom: 0.35px solid #cbd5e1;">رقم الرخصة</td>
+                </tr>
+                <tr>
+                    <td class="lbl-en" style="border-bottom: 0.35px solid #cbd5e1;">Issue Place</td>
+                    <td align="center" class="val-txt" style="border-bottom: 0.35px solid #cbd5e1;">' . htmlspecialchars($licIssuePlace) . '</td>
+                    <td class="lbl-ar" style="border-bottom: 0.35px solid #cbd5e1;">مكان الإصدار</td>
+                </tr>
+                <tr>
+                    <td class="lbl-en" style="border-bottom: 0.35px solid #cbd5e1;">Validity of License</td>
+                    <td align="center" class="val-txt" style="border-bottom: 0.35px solid #cbd5e1;">' . htmlspecialchars($licExpiry) . '</td>
+                    <td class="lbl-ar" style="border-bottom: 0.35px solid #cbd5e1;">انتهاء الرخصة</td>
+                </tr>
+                <tr>
+                    <td class="lbl-en" style="border-bottom: 0.35px solid #cbd5e1;">Renter / Driver</td>
+                    <td align="center" class="val-txt" style="border-bottom: 0.35px solid #cbd5e1;">' . htmlspecialchars(strtoupper($renterNameDisp)) . '</td>
+                    <td class="lbl-ar" style="border-bottom: 0.35px solid #cbd5e1;">المستأجر</td>
+                </tr>
+                <tr>
+                    <td class="lbl-en" style="border-bottom: 0.35px solid #cbd5e1;">Received / Time Out</td>
+                    <td align="center" class="val-txt" style="border-bottom: 0.35px solid #cbd5e1;">' . htmlspecialchars($receivedDate) . ' &nbsp;' . htmlspecialchars($timeOut) . '</td>
+                    <td class="lbl-ar" style="border-bottom: 0.35px solid #cbd5e1;">تاريخ ووقت التسليم</td>
+                </tr>
+                <tr>
+                    <td class="lbl-en" style="border-bottom: 0.35px solid #cbd5e1;">Agreed Return</td>
+                    <td align="center" class="val-txt" style="border-bottom: 0.35px solid #cbd5e1;">' . htmlspecialchars($returnDtStr) . '</td>
+                    <td class="lbl-ar" style="border-bottom: 0.35px solid #cbd5e1;">تاريخ إرجاع المركبة</td>
+                </tr>
+                <tr class="tint-cell">
+                    <td class="lbl-en"><b>Rent Period</b></td>
+                    <td align="center" class="val-txt"><b>' . htmlspecialchars($rentPeriod ?: '-') . '</b></td>
+                    <td class="lbl-ar"><b>مدة الإيجار</b></td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+</table>
+
+<!-- Full-Width Rate Type & Financial Summary Strip -->
+<table width="100%" cellpadding="2" cellspacing="0" style="border: 0.9px solid ' . $accentHex . '; font-family: dejavusans; font-size: 6.9pt; margin-bottom: 3px;">
+    <tr>
+        <td width="16.66%" class="hdr-dark" style="border-right: 0.5px solid #ffffff;">يومي / Daily: ' . $rateMark($isDaily) . '</td>
+        <td width="16.66%" class="hdr-dark" style="border-right: 0.5px solid #ffffff;">أسبوعي / Weekly: ' . $rateMark($isWeekly) . '</td>
+        <td width="16.66%" class="hdr-dark" style="border-right: 0.5px solid #ffffff;">شهري / Monthly: ' . $rateMark($isMonthly) . '</td>
+        <td width="16.66%" class="hdr-dark" style="border-right: 0.5px solid #ffffff;">سنة / Yearly: ' . $rateMark($isYearly) . '</td>
+        <td width="33.36%" colspan="2" class="hdr-dark">اضافي / Extra Rate: BD ' . number_format($unitPriceNum, 3) . '</td>
     </tr>
     <tr>
-        <td class="lbl-en">Address</td>
-        <td class="val-mid">' . htmlspecialchars(strtoupper($custAddress)) . '</td>
-        <td class="lbl-ar">العنوان</td>
+        <td width="16.66%" class="tint-cell" align="center" style="border-right: 0.5px solid ' . $accentHex . '; border-bottom: 0.35px solid #cbd5e1;"><b>Rent Amount</b><br>قيمة الإيجار</td>
+        <td width="16.66%" class="tint-cell" align="center" style="border-right: 0.5px solid ' . $accentHex . '; border-bottom: 0.35px solid #cbd5e1;"><b>VAT Amount</b><br>الضريبة</td>
+        <td width="16.66%" class="tint-cell" align="center" style="border-right: 0.5px solid ' . $accentHex . '; border-bottom: 0.35px solid #cbd5e1;"><b>Extra Charge</b><br>مصاريف إضافية</td>
+        <td width="16.66%" class="tint-cell" align="center" style="border-right: 0.5px solid ' . $accentHex . '; border-bottom: 0.35px solid #cbd5e1;"><b>Deposit</b><br>الوديعة المسترجعة</td>
+        <td width="16.66%" class="tint-cell" align="center" style="border-right: 0.5px solid ' . $accentHex . '; border-bottom: 0.35px solid #cbd5e1;"><b>Total Paid</b><br>المبلغ المستلم</td>
+        <td width="16.70%" class="mid-tint" align="center" style="border-bottom: 0.35px solid #cbd5e1; color: ' . $accentHex . ';"><b>Balance Amount</b><br>المبلغ المتبقي</td>
     </tr>
     <tr>
-        <td class="lbl-en">Mobile No.</td>
-        <td class="val-mid">' . htmlspecialchars($custMobile !== '' ? 'M : ' . $custMobile : '-') . '</td>
-        <td class="lbl-ar">أرقام الاتصال</td>
+        <td align="center" style="border-right: 0.5px solid ' . $accentHex . ';">' . number_format($rentAmt, 3) . '</td>
+        <td align="center" style="border-right: 0.5px solid ' . $accentHex . ';">' . number_format($vatAmt, 3) . '</td>
+        <td align="center" style="border-right: 0.5px solid ' . $accentHex . ';">' . number_format($extraOtherChg, 3) . '</td>
+        <td align="center" style="border-right: 0.5px solid ' . $accentHex . ';">' . number_format($depositAmt, 3) . '</td>
+        <td align="center" style="border-right: 0.5px solid ' . $accentHex . ';"><b>' . number_format($totalPaidAmt, 3) . '</b></td>
+        <td align="center" class="mid-tint" style="color: ' . $accentHex . ';"><b>BD ' . number_format($balanceAmt, 3) . '</b></td>
     </tr>
+</table>
+
+<!-- Dynamic Conditions Grid (Configurable from DirectContract -> Contract Settings) -->
+<table width="100%" cellpadding="2.1" cellspacing="0" style="border: 0.9px solid ' . $accentHex . '; font-family: dejavusans; font-size: 7.1pt; margin-bottom: 3px;">
     <tr>
-        <td class="lbl-en">Nationality</td>
-        <td class="val-mid">' . htmlspecialchars($custNation) . '</td>
-        <td class="lbl-ar">الجنسية</td>
+        <td colspan="3" class="hdr-bar">Conditions &nbsp; / &nbsp; الشروط</td>
     </tr>
-    <tr>
-        <td class="lbl-en">License No.</td>
-        <td class="val-mid">' . htmlspecialchars($licNo) . '</td>
-        <td class="lbl-ar">رقم الرخصة</td>
-    </tr>
-    <tr>
-        <td class="lbl-en">Validity of License</td>
-        <td class="val-mid">' . htmlspecialchars($licExpiry) . '</td>
-        <td class="lbl-ar">تاريخ انتهاء الرخصة</td>
-    </tr>
-    <tr>
-        <td class="lbl-en">Issue Place</td>
-        <td class="val-mid">' . htmlspecialchars($licIssuePlace) . '</td>
-        <td class="lbl-ar">مكان الإصدار</td>
-    </tr>
-    <tr class="sec-top">
-        <td class="lbl-en">Car</td>
-        <td class="val-mid"><b>' . htmlspecialchars(strtoupper($carModelCat)) . '</b></td>
-        <td class="lbl-ar">نوع المركبة</td>
-    </tr>
-    <tr>
-        <td class="lbl-en">Model</td>
-        <td class="val-mid">' . htmlspecialchars($carYear) . '</td>
-        <td class="lbl-ar">الطراز</td>
-    </tr>
-    <tr>
-        <td class="lbl-en">Reg. No.</td>
-        <td class="val-mid"><b>' . htmlspecialchars($carRegNo) . '</b></td>
-        <td class="lbl-ar">رقم المركبة</td>
-    </tr>
-    <tr>
-        <td class="lbl-en">KM</td>
-        <td class="val-mid">' . number_format($kmOutVal) . '</td>
-        <td class="lbl-ar">الكيلومتر</td>
-    </tr>
-    <tr>
-        <td class="lbl-en">Fuel Level</td>
-        <td class="val-mid">' . htmlspecialchars($fuelDisplay) . '</td>
-        <td class="lbl-ar">نسبة الوقود</td>
-    </tr>
-    <tr class="sec-top">
-        <td class="lbl-en">Received Date</td>
-        <td class="val-mid">' . htmlspecialchars($receivedDate) . '</td>
-        <td class="lbl-ar">تاريخ الاستلام</td>
-    </tr>
-    <tr>
-        <td class="lbl-en">Time Out</td>
-        <td class="val-mid">' . htmlspecialchars($timeOut) . '</td>
-        <td class="lbl-ar">الوقت</td>
-    </tr>
-    <tr>
-        <td class="lbl-en">Mileage Out</td>
-        <td class="val-mid">' . number_format($kmOutVal) . '</td>
-        <td class="lbl-ar">الكيلومتر عند التسليم</td>
-    </tr>
-    <tr>
-        <td class="lbl-en">Rent Period</td>
-        <td class="val-mid">' . htmlspecialchars($rentPeriod) . '</td>
-        <td class="lbl-ar">مدة الإيجار</td>
-    </tr>
-    <tr>
-        <td class="lbl-en">Agreed Return Date &amp; Time</td>
-        <td class="val-mid">' . htmlspecialchars($returnDtStr) . '</td>
-        <td class="lbl-ar">تاريخ إرجاع المركبة</td>
-    </tr>
-    <tr>
-        <td class="lbl-en">Refundable Deposit</td>
-        <td class="val-mid">' . number_format($depositAmt, 3) . '</td>
-        <td class="lbl-ar">الوديعة المسترجعة</td>
-    </tr>
-    <tr>
-        <td class="lbl-en">Mileage In</td>
-        <td class="val-mid">' . ($kmInVal > 0 ? number_format($kmInVal) : '-') . '</td>
-        <td class="lbl-ar">الكيلومتر عند الاستلام</td>
-    </tr>
-    <tr>
-        <td class="lbl-en">Total Mileage</td>
-        <td class="val-mid"><b>' . ($kmUsedVal > 0 ? number_format($kmUsedVal) : '-') . '</b></td>
-        <td class="lbl-ar">اجمالي الكيلومتر</td>
-    </tr>
-    <tr>
-        <td colspan="3" class="cond-hdr">Conditions :</td>
-    </tr>
-    <tr>
-        <td class="lbl-en">Limit of KM Per Day</td>
-        <td class="val-mid">100 KM</td>
-        <td class="lbl-ar">الحد الأقصى للكيلومترات في اليوم</td>
-    </tr>
-    <tr>
-        <td class="lbl-en">Exceeding KM Every 500 KM</td>
-        <td class="val-mid">BD 16.500/-</td>
-        <td class="lbl-ar">تعدي الكيلومتر لكل 500 كم</td>
-    </tr>
-    <tr>
-        <td class="lbl-en">Less Fuel</td>
-        <td class="val-mid">BD 5/-</td>
-        <td class="lbl-ar">إرجاع السيارة بدون وقود</td>
-    </tr>
-    <tr>
-        <td class="lbl-en">Deductible</td>
-        <td class="val-mid">BD 200/-</td>
-        <td class="lbl-ar">مبلغ التحمل</td>
-    </tr>
-    <tr>
-        <td class="lbl-en">Deductible under 25 year</td>
-        <td class="val-mid">BD 500/-</td>
-        <td class="lbl-ar">مبلغ التحمل لعمر أقل من 25 سنة</td>
-    </tr>
-    <tr>
-        <td class="lbl-en">Deductible under 2 years driving Exp</td>
-        <td class="val-mid">BD 500/-</td>
-        <td class="lbl-ar">مبلغ التحمل لخبرة السياقة أقل من سنتين</td>
-    </tr>
-    <tr class="sec-bot">
-        <td class="lbl-en">Rent for Extra days</td>
-        <td class="val-mid">BD ' . number_format($unitPriceNum, 3) . '/- For Day</td>
-        <td class="lbl-ar">مبلغ إيجار الأيام الإضافية</td>
-    </tr>
+    ' . $conditionsRowsHtml . '
 </table>
 ';
 
@@ -573,7 +659,7 @@ $useDefaultTerms  = ($plainTermsCheck === '' || strpos($rawContractTerms, '????'
 if ($useDefaultTerms) {
     $termsRowsHtml = '
     <tr>
-        <td align="right" style="line-height: 1.50;">
+        <td align="right" style="line-height: 1.42;">
             1 - لا يحق للمستأجر تسليم السيارة لشخص آخر لاستعمالها دون موافقة الشركة.<br>
             2 - لا يسمح بالتدخين بداخل السيارة وإذا خالف المستأجر هذا الشرط يتحمل مبلغ وقدره 15 دينار.<br>
             3 - يتوجب على المستأجر فحص السيارة قبل استلامها والتأكد من وجود جميع الأجهزة واللوازم الخاصة بالمركبة وفي حال ضياعها أو تلفها يلتزم المستأجر بدفع قيمتها.<br>
@@ -583,7 +669,7 @@ if ($useDefaultTerms) {
         </td>
     </tr>
     <tr>
-        <td align="left" style="line-height: 1.50; border-top: 0.5px solid #cbd5e1;">
+        <td align="left" style="line-height: 1.42; border-top: 0.5px solid #cbd5e1;">
             1 The renter shall not deliver the car to someone else to use without the company approval.<br>
             2 SMOKING is not permitted inside the car and if the renter violates this condition shall bear an amount of 15 BD.<br>
             3 The renter should check the car before the receipt and make sure all the equipment and supplies it is in the car and in case of loss or damage to the equipment or supplies the renter shall pay for the loss.<br>
@@ -602,55 +688,25 @@ if ($useDefaultTerms) {
         $secHtml = preg_replace('/line-height\s*:\s*[^;"\']+;?/i', '', $secHtml);
         $topBorder = ($idx > 0) ? ' border-top: 0.5px solid #cbd5e1;' : '';
         $alignAttr = (stripos($secHtml, 'dir="rtl"') !== false || stripos($secHtml, 'text-align:right') !== false || stripos($secHtml, 'text-align: right') !== false) ? ' align="right"' : '';
-        $termsRowsHtml .= '<tr><td class="tc-box"' . $alignAttr . ' style="line-height: 1.38;' . $topBorder . '">' . $secHtml . '</td></tr>';
+        $termsRowsHtml .= '<tr><td class="tc-box"' . $alignAttr . ' style="line-height: 1.35;' . $topBorder . '">' . $secHtml . '</td></tr>';
     }
 }
 
 $html .= '
-<table width="100%" cellpadding="4" style="border: 0.75px solid #1b3d94; border-top: none; font-family: dejavusans; font-size: 7.1pt;">
+<!-- Terms & Conditions Box -->
+<table width="100%" cellpadding="3.5" cellspacing="0" style="border: 0.9px solid ' . $accentHex . '; font-family: dejavusans; font-size: 6.9pt; margin-bottom: 3px;">
+    <tr>
+        <td class="hdr-bar">Terms &amp; Conditions &nbsp; / &nbsp; الشروط والأحكام</td>
+    </tr>
     ' . $termsRowsHtml . '
 </table>
 
-<table width="100%" cellpadding="2" style="font-family: dejavusans; font-size: 7.8pt; margin-top: 5px;">
-    <tr>
-        <td width="58%" valign="bottom">
-            <b>Renter:</b> &nbsp; ' . htmlspecialchars($renterNameDisp) . '
-        </td>
-        <td width="42%">
-            <table width="100%" cellpadding="1.8" style="font-size: 7.8pt;">
-                <tr>
-                    <td width="55%"><b>Rent Amount</b></td>
-                    <td width="45%" align="right">' . number_format($rentAmt, 3) . '</td>
-                </tr>
-                <tr>
-                    <td><b>VAT Amount</b></td>
-                    <td align="right">' . number_format($vatAmt, 3) . '</td>
-                </tr>
-                <tr>
-                    <td><b>Extra Other Charge</b></td>
-                    <td align="right">' . number_format($extraOtherChg, 3) . '</td>
-                </tr>
-                <tr>
-                    <td><b>Total Paid</b></td>
-                    <td align="right">' . number_format($totalPaidAmt, 3) . '</td>
-                </tr>
-                <tr>
-                    <td style="border-top: 0.8px solid #000; border-bottom: 1.2px solid #000;"><b>Balance Amount</b></td>
-                    <td align="right" style="border-top: 0.8px solid #000; border-bottom: 1.2px solid #000;"><b>' . number_format($balanceAmt, 3) . '</b></td>
-                </tr>
-            </table>
-        </td>
-    </tr>
-    <tr>
-        <td colspan="2" style="padding-top: 4px;">
-            <table width="100%" cellpadding="2" style="border-top: 0.7px solid #222;">
-                <tr>
-                    <td width="30%" valign="middle"><b>Renter Signature</b></td>
-                    <td width="40%" align="center">' . $hirer_sig_img . '</td>
-                    <td width="30%" align="right" valign="middle"><b>التوقيع</b></td>
-                </tr>
-            </table>
-        </td>
+<!-- Signature Bar -->
+<table width="100%" cellpadding="3" cellspacing="0" style="border: 0.9px solid ' . $accentHex . '; font-family: dejavusans; font-size: 7.8pt;">
+    <tr class="tint-cell">
+        <td width="30%" valign="middle"><b>Renter Signature</b><br><span style="font-size: 7pt; color: #334155;">' . htmlspecialchars($renterNameDisp) . '</span></td>
+        <td width="40%" align="center" valign="middle">' . $hirer_sig_img . '</td>
+        <td width="30%" align="right" valign="middle"><b>توقيع المستأجر</b></td>
     </tr>
 </table>
 ';
@@ -661,14 +717,14 @@ $pdf->writeHTML($html, true, false, true, false, '');
 $pdf->AddPage('P', 'A4');
 
 $surveyY = 39;
-$pdf->SetTextColor(27, 61, 148);
+$pdf->SetTextColor($accentRgb[0], $accentRgb[1], $accentRgb[2]);
 $pdf->SetFont('dejavusans', 'B', 8.5);
 $pdf->SetXY(10, $surveyY);
 $pdf->Cell(28, 5, 'Agreement No.', 0, 0, 'L');
 $pdf->SetTextColor(15, 15, 15);
 $pdf->Cell(42, 5, $data['agreement_no'] ?? '', 0, 0, 'L');
 
-$pdf->SetTextColor(27, 61, 148);
+$pdf->SetTextColor($accentRgb[0], $accentRgb[1], $accentRgb[2]);
 $pdf->SetFont('dejavusans', 'B', 9.5);
 $pdf->SetXY(75, $surveyY);
 $pdf->Cell(60, 5, 'CAR SURVEY', 0, 1, 'C');
@@ -800,16 +856,17 @@ $inChecked = [
     'Seats Cleanness'  => $isChkYes($accessories['ret_chk_seats'] ?? ($retChkLog['ret_chk_seats'] ?? '')),
 ];
 
-$drawChecklist = function($pdf, $x, $y, $title, $items, $checkedMap = []) {
+$drawChecklist = function($pdf, $x, $y, $title, $items, $checkedMap = []) use ($accentRgb) {
     $pdf->SetFont('dejavusans', 'B', 7.5);
-    $pdf->SetTextColor(20, 20, 20);
+    $pdf->SetTextColor($accentRgb[0], $accentRgb[1], $accentRgb[2]);
     $pdf->SetXY($x, $y);
     $pdf->Cell(58, 5, $title, 0, 1, 'C');
     $curY = $y + 6;
     $pdf->SetFont('dejavusans', 'B', 7);
+    $pdf->SetTextColor(20, 20, 20);
     foreach ($items as $item) {
         $isChecked = !empty($checkedMap[$item]);
-        $pdf->SetDrawColor(30, 30, 30);
+        $pdf->SetDrawColor($accentRgb[0], $accentRgb[1], $accentRgb[2]);
         $pdf->SetLineWidth(0.25);
         $pdf->Rect($x, $curY, 54, 6.2, 'D');
         $pdf->SetXY($x, $curY + 0.6);
@@ -818,8 +875,8 @@ $drawChecklist = function($pdf, $x, $y, $title, $items, $checkedMap = []) {
         $cx = $x + 59.5;
         $cy = $curY + 3.1;
         if ($isChecked) {
-            $pdf->SetFillColor(27, 61, 148);
-            $pdf->SetDrawColor(27, 61, 148);
+            $pdf->SetFillColor($accentRgb[0], $accentRgb[1], $accentRgb[2]);
+            $pdf->SetDrawColor($accentRgb[0], $accentRgb[1], $accentRgb[2]);
             $pdf->Circle($cx, $cy, 2.8, 0, 360, 'DF');
             // Crisp thick white vector checkmark
             $pdf->SetDrawColor(255, 255, 255);
@@ -914,42 +971,42 @@ $surveyHtml = '
 </table>
 <table width="100%" cellpadding="2" style="font-family: dejavusans; font-size: 7.5pt;">
     <tr>
-        <td width="50%"><b>Note</b></td>
-        <td width="50%" align="right"><b>ملاحظة:</b></td>
+        <td width="50%" style="color: ' . $accentHex . ';"><b>Note</b></td>
+        <td width="50%" align="right" style="color: ' . $accentHex . ';"><b>ملاحظة:</b></td>
     </tr>
     <tr>
-        <td colspan="2" style="border: 0.7px solid #222; height: 28px;">' . htmlspecialchars($noteTopText) . '</td>
+        <td colspan="2" style="border: 0.8px solid ' . $accentHex . '; height: 28px;">' . htmlspecialchars($noteTopText) . '</td>
     </tr>
 </table>
 <br>
 <table width="100%" cellpadding="3" style="font-family: dejavusans; font-size: 7.5pt; border-collapse: collapse;">
     <tr>
-        <td width="30%" style="border: 0.7px solid #222;"><b>Car Return Date &amp; Time</b></td>
-        <td width="40%" align="center" style="border: 0.7px solid #222;">' . htmlspecialchars(!empty($data['return_date']) ? date('d/m/Y   H:i', strtotime($data['return_date'])) : '-') . '</td>
-        <td width="30%" align="right" style="border: 0.7px solid #222;"><b>تاريخ إرجاع المركبة الوقت</b></td>
+        <td width="30%" style="border: 0.8px solid ' . $accentHex . '; background-color: ' . $tintHex . ';"><b>Car Return Date &amp; Time</b></td>
+        <td width="40%" align="center" style="border: 0.8px solid ' . $accentHex . ';">' . htmlspecialchars(!empty($data['return_date']) ? date('d/m/Y   H:i', strtotime($data['return_date'])) : '-') . '</td>
+        <td width="30%" align="right" style="border: 0.8px solid ' . $accentHex . '; background-color: ' . $tintHex . ';"><b>تاريخ إرجاع المركبة الوقت</b></td>
     </tr>
     <tr>
-        <td style="border: 0.7px solid #222;"><b>KM In Return</b></td>
-        <td align="center" style="border: 0.7px solid #222;">' . ($kmInVal > 0 ? number_format($kmInVal) : '-') . '</td>
-        <td align="right" style="border: 0.7px solid #222;"><b>عدد الكيلومترات عند إرجاع المركبة</b></td>
+        <td style="border: 0.8px solid ' . $accentHex . '; background-color: ' . $tintHex . ';"><b>KM In Return</b></td>
+        <td align="center" style="border: 0.8px solid ' . $accentHex . ';">' . ($kmInVal > 0 ? number_format($kmInVal) : '-') . '</td>
+        <td align="right" style="border: 0.8px solid ' . $accentHex . '; background-color: ' . $tintHex . ';"><b>عدد الكيلومترات عند إرجاع المركبة</b></td>
     </tr>
 </table>
 <br>
 <table width="100%" cellpadding="2" style="font-family: dejavusans; font-size: 7.5pt;">
     <tr>
-        <td width="50%"><b>Note</b></td>
-        <td width="50%" align="right"><b>ملاحظة:</b></td>
+        <td width="50%" style="color: ' . $accentHex . ';"><b>Note</b></td>
+        <td width="50%" align="right" style="color: ' . $accentHex . ';"><b>ملاحظة:</b></td>
     </tr>
     <tr>
-        <td colspan="2" style="border: 0.7px solid #222; height: 28px;">' . htmlspecialchars($noteReturnText) . '</td>
+        <td colspan="2" style="border: 0.8px solid ' . $accentHex . '; height: 28px;">' . htmlspecialchars($noteReturnText) . '</td>
     </tr>
 </table>
 <br>
 <table width="100%" cellpadding="3" style="font-family: dejavusans; font-size: 7.5pt; border-collapse: collapse;">
     <tr>
-        <td width="25%" style="border: 0.7px solid #222;"><b>Rental Signature</b></td>
-        <td width="45%" align="center" style="border: 0.7px solid #222; height: 24px;">' . (!empty($delivered_sig_img) && strpos($delivered_sig_img, '<img') !== false ? $delivered_sig_img : '') . '</td>
-        <td width="30%" align="right" style="border: 0.7px solid #222;"><b>توقيع المؤجر</b></td>
+        <td width="25%" style="border: 0.8px solid ' . $accentHex . '; background-color: ' . $tintHex . ';"><b>Rental Signature</b></td>
+        <td width="45%" align="center" style="border: 0.8px solid ' . $accentHex . '; height: 24px;">' . (!empty($delivered_sig_img) && strpos($delivered_sig_img, '<img') !== false ? $delivered_sig_img : '') . '</td>
+        <td width="30%" align="right" style="border: 0.8px solid ' . $accentHex . '; background-color: ' . $tintHex . ';"><b>توقيع المؤجر</b></td>
     </tr>
 </table>
 ';
@@ -998,18 +1055,18 @@ $returnImagePaths  = $extractImagePaths($data['vehicle_return_images'] ?? '[]');
 
 if (!empty($rentoutImagePaths) || !empty($returnImagePaths)) {
     $pdf->AddPage('P', 'A4');
-    $pdf->SetTextColor(27, 61, 148);
+    $pdf->SetTextColor($accentRgb[0], $accentRgb[1], $accentRgb[2]);
     $pdf->SetFont('dejavusans', 'B', 12);
     $pdf->Cell(0, 8, 'Vehicle Images / صور المركبة', 0, 1, 'C');
     $pdf->Ln(2);
 
-    $buildImageSection = function($titleEn, $titleAr, $paths) {
+    $buildImageSection = function($titleEn, $titleAr, $paths) use ($accentHex, $tintHex) {
         if (empty($paths)) return '';
         $html = '
         <table width="100%" cellpadding="5" cellspacing="0" style="font-family: dejavusans; margin-bottom: 6px; border-collapse: collapse;">
             <tr>
-                <td width="50%" align="left" style="background-color: #eef2ff; color: #1b3d94; font-size: 9pt; font-weight: bold; border-top: 0.75px solid #1b3d94; border-bottom: 0.75px solid #1b3d94;">' . htmlspecialchars($titleEn) . '</td>
-                <td width="50%" align="right" style="background-color: #eef2ff; color: #1b3d94; font-size: 9pt; font-weight: bold; border-top: 0.75px solid #1b3d94; border-bottom: 0.75px solid #1b3d94;">' . htmlspecialchars($titleAr) . '</td>
+                <td width="50%" align="left" style="background-color: ' . $accentHex . '; color: #ffffff; font-size: 9pt; font-weight: bold; border: 0.9px solid ' . $accentHex . ';">' . htmlspecialchars($titleEn) . '</td>
+                <td width="50%" align="right" style="background-color: ' . $accentHex . '; color: #ffffff; font-size: 9pt; font-weight: bold; border: 0.9px solid ' . $accentHex . ';">' . htmlspecialchars($titleAr) . '</td>
             </tr>
         </table>
         <table width="100%" cellpadding="6" cellspacing="6" border="0">';
@@ -1023,7 +1080,7 @@ if (!empty($rentoutImagePaths) || !empty($returnImagePaths)) {
             if ($col === 0) {
                 $html .= '<tr>';
             }
-            $html .= '<td width="50%" align="center" style="border: 0.75px solid #cbd5e1; background-color: #f8fafc;">';
+            $html .= '<td width="50%" align="center" style="border: 0.85px solid ' . $accentHex . '; background-color: ' . $tintHex . ';">';
             $html .= '<img src="@' . $imgData . '" width="245" height="175">';
             $html .= '</td>';
 

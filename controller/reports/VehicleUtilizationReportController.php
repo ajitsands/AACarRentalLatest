@@ -174,7 +174,9 @@ if ($action === 'get_report') {
             oc.company_name as outsourcing_company_name,
             cat.category_name,
             l.vehicle_ids,
-            comp.company_name as vehicle_company_name
+            comp.company_name as vehicle_company_name,
+            comp.badge_bg_color as vehicle_company_bg,
+            comp.badge_text_color as vehicle_company_fg
         FROM tbl_vehicle_log_movement l
         JOIN tbl_vehicles v ON v.ids = l.vehicle_ids
         LEFT JOIN tbl_vehicle_brand b ON v.brand_id = b.ids
@@ -211,7 +213,9 @@ if ($action === 'get_report') {
                 'is_outsourced' => $log['is_outsourced'],
                 'outsourcing_company_name' => $log['outsourcing_company_name'],
                 'category_name' => $log['category_name'],
-                'vehicle_company_name' => $log['vehicle_company_name']
+                'vehicle_company_name' => $log['vehicle_company_name'],
+                'vehicle_company_bg' => $log['vehicle_company_bg'],
+                'vehicle_company_fg' => $log['vehicle_company_fg']
             ];
         }
         $vehicle_timelines[$vid][] = [
@@ -228,6 +232,39 @@ if ($action === 'get_report') {
     if (empty($vehicle_timelines)) {
         $html .= "<tr><td colspan='6' class='text-center'>No vehicles found matching the criteria.</td></tr>";
     } else {
+        // Lookup active/latest contract per vehicle for master Agreement Status badge
+        $vehContractMap = [];
+        try {
+            $vIdsList = array_values(array_unique(array_map('intval', array_keys($vehicle_timelines))));
+            if (!empty($vIdsList)) {
+                $phV = implode(',', array_fill(0, count($vIdsList), '?'));
+                $stAgr = $pdo->prepare("
+                    SELECT vehicle_id, agreement_no, agreement_status
+                    FROM tbl_vehicle_rentout_contracts
+                    WHERE vehicle_id IN ($phV)
+                    ORDER BY FIELD(agreement_status, 'Rentout', 'Extended', 'Onhold', 'Generated', 'Returned', 'Closed', 'Replaced', 'Cancelled') ASC, ids DESC
+                ");
+                $stAgr->execute($vIdsList);
+                while ($aRow = $stAgr->fetch(PDO::FETCH_ASSOC)) {
+                    $vidKey = (int)$aRow['vehicle_id'];
+                    if (!isset($vehContractMap[$vidKey])) {
+                        $vehContractMap[$vidKey] = $aRow;
+                    }
+                }
+            }
+        } catch (Throwable $ignored) {}
+
+        $vehColorMap = VehicleStatusHelper::getStatusColorMap();
+        $rentedBadgeStyle = isset($vehColorMap['rentout'])
+            ? "background-color:" . htmlspecialchars($vehColorMap['rentout']['badge_color'], ENT_QUOTES, 'UTF-8') . ";color:" . htmlspecialchars($vehColorMap['rentout']['text_color'], ENT_QUOTES, 'UTF-8') . ";"
+            : "";
+        $maintBadgeStyle = isset($vehColorMap['maintenance'])
+            ? "background-color:" . htmlspecialchars($vehColorMap['maintenance']['badge_color'], ENT_QUOTES, 'UTF-8') . ";color:" . htmlspecialchars($vehColorMap['maintenance']['text_color'], ENT_QUOTES, 'UTF-8') . ";"
+            : "";
+        $availBadgeStyle = isset($vehColorMap['available'])
+            ? "background-color:" . htmlspecialchars($vehColorMap['available']['badge_color'], ENT_QUOTES, 'UTF-8') . ";color:" . htmlspecialchars($vehColorMap['available']['text_color'], ENT_QUOTES, 'UTF-8') . ";"
+            : "";
+
         foreach ($vehicle_timelines as $vid => $timeline) {
             $vDetails = $vehicle_details[$vid];
             $regDisplay = (!empty($vDetails['created_on']) && strpos($vDetails['created_on'], '0000-00-00') === false)
@@ -330,10 +367,25 @@ if ($action === 'get_report') {
                 . "<span><i class='ri-barcode-line me-1'></i>Chassis: <strong>{$chassis}</strong></span>"
                 . "<span><i class='ri-calendar-check-line me-1'></i>Reg: <strong>{$regDisplay}</strong></span>";
             if ($compName !== '') {
-                $vehicleMetaHtml .= "<span class='text-success'><i class='ri-building-line me-1'></i>{$compName}</span>";
+                $isClassComp = stripos($compName, 'class') !== false;
+                $cBg = htmlspecialchars(!empty($vDetails['vehicle_company_bg']) ? $vDetails['vehicle_company_bg'] : ($isClassComp ? '#f3e8ff' : '#fff4e5'));
+                $cFg = htmlspecialchars(!empty($vDetails['vehicle_company_fg']) ? $vDetails['vehicle_company_fg'] : ($isClassComp ? '#381860' : '#b43c00'));
+                $vehicleMetaHtml .= "<span class='badge' style='background-color:{$cBg};color:{$cFg};border:1px solid {$cFg};font-size:11px;'><i class='ri-building-2-line me-1'></i>{$compName}</span>";
             }
             if ($isOutsourced && $outsourceName !== '') {
                 $vehicleMetaHtml .= "<span class='badge bg-label-warning'><i class='ri-share-forward-line me-1'></i>Outsource: {$outsourceName}</span>";
+            }
+            if (isset($vehContractMap[(int)$vid])) {
+                $vcInfo = $vehContractMap[(int)$vid];
+                $agrNoEsc = htmlspecialchars($vcInfo['agreement_no'] ?? '');
+                $agrStRaw = trim((string)($vcInfo['agreement_status'] ?? ''));
+                if ($agrNoEsc !== '') {
+                    $agrStStyle = $agrStRaw !== '' ? VehicleStatusHelper::getContractBadgeStyle($agrStRaw) : '';
+                    $agrStBadge = $agrStRaw !== ''
+                        ? " <span class='badge ms-1' style='{$agrStStyle};font-size:10px;'>" . htmlspecialchars($agrStRaw) . "</span>"
+                        : '';
+                    $vehicleMetaHtml .= "<span><i class='ri-file-text-line me-1'></i>Agr: <strong>{$agrNoEsc}</strong>{$agrStBadge}</span>";
+                }
             }
             $vehicleMetaHtml .= "</div>";
 
@@ -344,9 +396,9 @@ if ($action === 'get_report') {
                         {$vehicleMetaHtml}
                       </td>";
             $html .= "<td>{$days_total}</td>";
-            $html .= "<td>{$days_rented}</td>";
-            $html .= "<td>{$days_maint}</td>";
-            $html .= "<td>{$days_idle}</td>";
+            $html .= "<td>" . ($rentedBadgeStyle !== '' ? "<span class='badge' style='{$rentedBadgeStyle}'>{$days_rented}</span>" : $days_rented) . "</td>";
+            $html .= "<td>" . ($maintBadgeStyle !== '' ? "<span class='badge' style='{$maintBadgeStyle}'>{$days_maint}</span>" : $days_maint) . "</td>";
+            $html .= "<td>" . ($availBadgeStyle !== '' ? "<span class='badge' style='{$availBadgeStyle}'>{$days_idle}</span>" : $days_idle) . "</td>";
             
             $pct_formatted = number_format($utilization_pct, 1);
             
