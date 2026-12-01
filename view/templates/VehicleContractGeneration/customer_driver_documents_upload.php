@@ -1,4 +1,4 @@
-<div class="modal fade" id="addRentalCustDriverImageModal" data-bs-backdrop="static" tabindex="-1">
+<div class="modal fade" id="addRentalCustDriverImageModal" data-bs-backdrop="static" tabindex="-1" style="z-index: 10075 !important;">
     <div class="modal-dialog">
     <form id="addCustDriverDetails" enctype="multipart/form-data" class="modal-content">
       <div class="modal-header">

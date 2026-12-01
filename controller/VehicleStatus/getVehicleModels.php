@@ -11,10 +11,15 @@ $company_id = $_GET['company_id'] ?? null;
 
 if ($company_id) {
     $stmt = $pdo->prepare("
-        SELECT DISTINCT vm.model_ids, CONCAT(vm.`brand_name`,' ',vm.`model_name`) as model_names, vm.category_id, vm.brand_id 
+        SELECT vm.model_ids,
+               CONCAT(vm.`brand_name`, ' ', vm.`model_name`) AS model_names,
+               vm.category_id,
+               vm.brand_id,
+               MAX(CASE WHEN v.company_id = :company_id THEN 1 ELSE 0 END) AS has_comp_veh
         FROM `view_vehicle_model` vm
-        JOIN `tbl_vehicles` v ON v.model_id = vm.model_ids
-        WHERE v.company_id = :company_id
+        LEFT JOIN `tbl_vehicles` v ON v.model_id = vm.model_ids
+        GROUP BY vm.model_ids, vm.brand_name, vm.model_name, vm.category_id, vm.brand_id
+        ORDER BY has_comp_veh DESC, vm.brand_name ASC, vm.model_name ASC
     ");
     $stmt->execute(['company_id' => $company_id]);
 } else {

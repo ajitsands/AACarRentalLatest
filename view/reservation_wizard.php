@@ -62,25 +62,25 @@ header("Pragma: no-cache");
     <style>
    
     html, body {
-         height: 100%;
-    overflow: hidden; /* ❌ disables page scroll */
-        }
+        overflow-x: hidden;
+        overflow-y: auto;
+    }
         
         .row {
             margin-left: 0;
             margin-right: 0;
         }
         .list-group-item.active-click {
-          background-color: #1b3d94; /* Bootstrap primary */
-          color: white;
+          background-color: var(--brand-primary) !important;
+          color: white !important;
         }
         .table-active {
-            background-color: #1b3d94 !important; /* Red background */
-            color: white !important;              /* White text */
+            background-color: var(--brand-primary) !important;
+            color: white !important;
         }
         
         .table-active td {
-            color: white !important;              /* Make all cell text white */
+            color: white !important;
         }
         .highlight {
           background-color: yellow;
@@ -164,9 +164,9 @@ input[type="number"] {
 }
 
 .vehicle-card.selected {
-    border: 2px solid #1b3d94;       /* red border for selection */
-    background-color: #eef3fc;       /* light highlight */
-    box-shadow: 0 0 10px rgba(27, 61, 148, 0.4); /* optional glow */
+    border: 2px solid var(--brand-primary) !important;
+    background-color: var(--brand-tint) !important;
+    box-shadow: 0 0 10px rgba(var(--brand-primary-rgb), 0.35) !important;
     transition: all 0.2s ease-in-out;
 }
 
@@ -180,7 +180,7 @@ input[type="number"] {
 }
 
 .custom-modal-header {
-    background: linear-gradient(135deg, #1b3d94, #153075);
+    background: var(--brand-nav-gradient, linear-gradient(135deg, var(--brand-primary), var(--brand-accent, var(--brand-primary))));
     color: white !important; 
     border-bottom: none;
 }
@@ -455,6 +455,15 @@ $(document).ready(function() {
           });
         });
       }
+
+      wizardModern.addEventListener('shown.bs-stepper', function (event) {
+        if (event.detail && event.detail.indexStep === 2) {
+          let modelId = $('#vehicleModel').val() || $('#ModelRef').val() || 'All';
+          let fromDate = $('.from_datetime').val() || 'NA';
+          let toDate = $('.to_datetime').val() || 'NA';
+          loadVehiclesTableAvailability(modelId, fromDate, toDate);
+        }
+      });
     }
 
     
@@ -478,28 +487,21 @@ $(document).ready(function() {
 let selectedVehicles = [];
 
   $('#bookingTypeMain').on('change', function () {
-    resetcustomer_booking()
     let type = $(this).val();
-    
+    $('#quotationRef').val('');
+    window.loadedQuotationData = null;
+    $('#btnViewQuotationDetails').prop('disabled', true);
+    $('#quotationPreview').html('<div class="text-muted small text-center">Select an approved quotation and click View Details to load a line item</div>');
 
-    if (type === 'quotation') {
-
-        // Show quotation UI
+    if ($('#bookingTypeMain').val() === 'quotation') {
         $('#quotationSection').removeClass('d-none');
-
-        // Hide direct UI
-        $('#directSection').addClass('d-none');
-
+        loadApprovedQuotationsDropdown();
     } else {
-
-        // Hide quotation UI
         $('#quotationSection').addClass('d-none');
-
-        // Show direct UI
-        $('#directSection').removeClass('d-none');
-
+        if ($('#approvedQuotationSelect').hasClass('select2-hidden-accessible')) {
+            $('#approvedQuotationSelect').val('').trigger('change');
+        }
     }
-
 });
 
 setTimeout(function() {
@@ -610,11 +612,23 @@ $('#selectCustomerFromSelect2').on('select2:select', function (e) {
         $('#customerAccountId').append($('<option>', { value: accId, text: data.account_name }));
     }
     $('#customerAccountId').val(accId);
+    if ($('#bookingTypeMain').val() === 'quotation') {
+        $('#quotationRef').val('');
+        window.loadedQuotationData = null;
+        $('#quotationPreview').html('<div class="text-muted text-center">Select an approved quotation and click View Details to load a line item</div>');
+        loadApprovedQuotationsDropdown();
+    }
 });
 
 
 $('#selectCustomerFromSelect2').on('select2:clear', function () {
     $('#customer_code, #customerName, #customerPhone, #customerTelephone, #customerEmail, #customerAddress, #customerAttention, #customercprcr, #customerNationality, #customerLicenseNo, #customerLicenseIssuePlace, #customerLicenseExpiry, #customerAccountId').val('');
+    if ($('#bookingTypeMain').val() === 'quotation') {
+        $('#quotationRef').val('');
+        window.loadedQuotationData = null;
+        $('#quotationPreview').html('<div class="text-muted text-center">Select an approved quotation and click View Details to load a line item</div>');
+        loadApprovedQuotationsDropdown();
+    }
 }); 
 
 $('#addCustomerBtn').click(function () {
@@ -700,212 +714,290 @@ $('#addCustomerBtn').click(function () {
 });
 
 
-  $('#searchQuotation').on('keyup', function () {
+window.loadedQuotationData = null;
 
-    let term = $(this).val();
-
-    if (term.length < 2) {
-        $('#quotationList').html('<div class="text-muted small">Type to search...</div>');
-        return;
+function formatQtnDtToDDMMYYYYHHmm(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return '';
+    // Already DD-MM-YYYY HH:mm or DD-MM-YYYY
+    const dmy = s.match(/^(\d{2})-(\d{2})-(\d{4})(?:\s+(\d{2}):(\d{2}))?/);
+    if (dmy) {
+        return `${dmy[1]}-${dmy[2]}-${dmy[3]} ${dmy[4] || '00'}:${dmy[5] || '00'}`;
     }
+    // YYYY-MM-DD HH:mm or YYYY-MM-DD
+    const ymd = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s]+(\d{2}):(\d{2}))?/);
+    if (ymd) {
+        return `${ymd[3]}-${ymd[2]}-${ymd[1]} ${ymd[4] || '00'}:${ymd[5] || '00'}`;
+    }
+    return s;
+}
+
+function mapQtnRateType(rateIdOrName) {
+    const v = String(rateIdOrName || '').toLowerCase().trim();
+    if (v === '1' || v.includes('hour')) return 'hour';
+    if (v === '2' || v.includes('day') || v.includes('daily')) return 'day';
+    if (v === '3' || v.includes('week')) return 'week';
+    if (v === '4' || v.includes('month')) return 'month';
+    return v || '0';
+}
+
+function mapQtnServiceType(svcIdOrName) {
+    const v = String(svcIdOrName || '').toLowerCase().trim();
+    if (v === '2' || v.includes('with driver')) return '2';
+    if (v === '1' || v.includes('without driver')) return '1';
+    return v || '0';
+}
+
+function loadApprovedQuotationsDropdown() {
+    const companyId = $('#reservationCompanySelect').val() || '';
+    const customerCode = $('#customer_code').val() || '';
+    const $sel = $('#approvedQuotationSelect');
+
+    if ($sel.hasClass('select2-hidden-accessible')) {
+        $sel.select2('destroy');
+    }
+    $sel.html('<option value="">Loading approved quotations...</option>');
+    $('#btnViewQuotationDetails').prop('disabled', true);
 
     $.ajax({
         url: '/AutoLoadQuotationNo',
         type: 'GET',
         dataType: 'json',
-        data: { term: term },
-        success: function (data) {
-
-            let html = '';
-
-            if (data.length === 0) {
-                html = '<div class="text-muted small">No quotations found</div>';
-            } else {
-
-                data.forEach(item => {
-
-                    html += `
-                        <div class="quotation-item p-2 border-bottom d-flex justify-content-between align-items-center"
-                             data-id="${item.id}"
-                             data-no="${item.quotation_no}"
-                             data-client="${item.customer_name}"
-                             style="cursor:pointer;">
-                    
-                            <div>
-                                <div class="fw-semibold">${item.quotation_no}</div>
-                                <div class="text-muted small">${item.customer_name}</div>
-                            </div>
-                    
-                    
-                        </div>
-                    `;
-                });
-
-            }
-
-            $('#quotationList').html(html);
-        }
-    });
-
-});
-
-$(document).on('click', '.quotation-item', function () {
-
-    let id = $(this).data('id');
-
-    // Highlight selected
-    $('.quotation-item').removeClass('bg-light');
-    $(this).addClass('bg-light');
-
-    // Fetch full quotation details
-    $.ajax({
-        url: '/GetQuotationDetails',
-        type: 'GET',
-        data: { id: id },
-        dataType: 'json',
-        success: function (res) {
-
-            fillQuotationData(res);
-
+        data: {
+            company_id: companyId,
+            customer_code: customerCode
         },
-        error: function (xhr) {
-            console.log(xhr.responseText);
+        success: function (data) {
+            const list = Array.isArray(data) ? data : [];
+            let opts = '<option value="">Select Approved Quotation...</option>';
+            list.forEach(item => {
+                const label = `${item.quotation_no} — ${item.customer_name || ''} (${item.quotation_date_fmt || ''})`;
+                opts += `<option value="${item.id}" data-no="${$('<div>').text(item.quotation_no || '').html()}">${$('<div>').text(label).html()}</option>`;
+            });
+            $sel.html(opts).select2({
+                placeholder: 'Select Approved Quotation...',
+                allowClear: true,
+                width: '100%'
+            });
+        },
+        error: function () {
+            $sel.html('<option value="">Failed to load approved quotations</option>');
         }
     });
-
-});
+}
 
 $('#quotationRef').val('');
 $('#customer_code').val('');
-function fillQuotationData(response) {
 
-    
-    let datares = response[0];
-    
-    let itemsres = datares.items;
+$(document).on('change', '#approvedQuotationSelect', function () {
+    const qtnId = $(this).val();
+    window.loadedQuotationData = null;
+    if (!qtnId) {
+        $('#btnViewQuotationDetails').prop('disabled', true);
+        $('#quotationRef').val('');
+        $('#quotationPreview').html('<div class="text-muted small text-center">Select an approved quotation and click View Details to load a line item</div>');
+        return;
+    }
 
-    $('#customerName').val(datares.customer_name);
-    $('#customerPhone').val(datares.customer_phone);
-    $('#customerEmail').val(datares.customer_email);
-    $('#customerAddress').val(datares.customer_address);
-    $('#customerAttention').val(datares.attention);
-     $('#customercprcr').val(datares.customer_cr_cpr);
-    $('#quotationRef').val(datares.quotation_no);
-    $('#customer_code').val(datares.customer_code);
+    $('#btnViewQuotationDetails').prop('disabled', true);
+    $('#quotationPreview').html('<div class="text-muted small text-center">Loading quotation details...</div>');
 
-    
-    let html = '';
-
-   html += `
-            <div class="mb-2">
-               
-                <div class="d-flex gap-4">
-                    <p class="mb-1"><strong>Quotation No:</strong> ${datares.quotation_no}</p>
-                    <p class="mb-1"><strong>Date:</strong> ${datares.qtnformatted_date}</p>
-                </div>
-            
-                <div>
-                    <p class="mb-1"><strong>Client:</strong> ${datares.customer_name}</p>
-                </div>
-            
-            </div>
-            `;
-
-    // ITEMS TABLE
-    let items_data = JSON.parse(itemsres);
-
-  html += `
-<table class="table table-bordered mb-4">
-    <thead>
-        <tr>
-            <th style="padding: 4px 8px; line-height: 1.2;">Quotation Items</th>
-        </tr>
-    </thead>
-    <tbody>
-`;
-
-items_data.forEach(item => {
-
-    
-    let from = item.period_from;
-    let to = item.period_to;
-
-   html += `
-        <tr class="quotation-row" 
-            data-from="${item.period_from}" 
-            data-to="${item.period_to}" 
-            data-rate="${item.rate_type_id}" 
-            data-service="${item.service_id}"
-            data-model="${item.item_model_id}"
-            data-price="${item.price}"
-            data-duration="${item.duration}"
-            data-vat="${item.vat}">
-        
-            <td>
-                <div class="p-2">
-        
-                    <div class="fw-semibold">
-                        ${item.item_name} (${item.qty} Nos)
-                    </div>
-        
-                    <div class="text-muted">
-                        ${item.service_name}
-                    </div>
-        
-                    <div class="small mt-1 d-flex gap-3">
-                        <div><strong>From:</strong> ${from}</div>
-                        <div><strong>To:</strong> ${to}</div>
-                    </div>
-        
-                    <div class="small text-muted mt-1">
-                        Duration: ${item.duration} | ${item.rate_type_name}
-                    </div>
-        
-                </div>
-            </td>
-        </tr>
-        `;
+    $.ajax({
+        url: '/GetQuotationDetails',
+        type: 'GET',
+        data: { id: qtnId },
+        dataType: 'json',
+        success: function (res) {
+            if (Array.isArray(res) && res.length > 0) {
+                window.loadedQuotationData = res[0];
+                $('#btnViewQuotationDetails').prop('disabled', false);
+                fillQuotationData(res);
+            } else {
+                $('#quotationPreview').html('<div class="text-danger small text-center">Quotation details not found</div>');
+            }
+        },
+        error: function (xhr) {
+            console.log(xhr.responseText);
+            $('#quotationPreview').html('<div class="text-danger small text-center">Error loading quotation</div>');
+        }
+    });
 });
 
-html += `
-    </tbody>
-</table>
-`;
+function fillQuotationData(response) {
+    let datares = response[0];
+    let items_data = [];
+    try { items_data = JSON.parse(datares.items || '[]'); } catch (e) {}
 
+    // Autofill customer details if not already selected or when quotation has customer info
+    if (!$('#customer_code').val() && datares.customer_code) {
+        $('#customer_code').val(datares.customer_code);
+        if (datares.customer_name) {
+            const opt = new Option(datares.customer_name, datares.customer_code, true, true);
+            $('#selectCustomerFromSelect2').empty().append(opt).trigger('change.select2');
+        }
+        $('#customerName').val(datares.customer_name || '');
+        $('#customerPhone').val(datares.customer_phone || '');
+        $('#customerEmail').val(datares.customer_email || '');
+        $('#customerAddress').val(datares.customer_address || '');
+        $('#customerAttention').val(datares.attention || '');
+        $('#customercprcr').val(datares.customer_cr_cpr || '');
+    }
+    $('#quotationRef').val(datares.quotation_no || '');
+
+    let html = `
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+            <div>
+                <span class="fw-bold text-primary">${$('<div>').text(datares.quotation_no || '').html()}</span>
+                <span class="badge bg-label-success ms-1">Approved</span>
+            </div>
+            <small class="text-muted">${$('<div>').text(datares.qtnformatted_date || '').html()}</small>
+        </div>
+        <div class="small mb-1"><strong>Client:</strong> ${$('<div>').text(datares.customer_name || '').html()}</div>
+        <div class="small text-muted">${items_data.length} line item(s) available — click <strong>View Details</strong> to select &amp; load an item.</div>
+    `;
     $('#quotationPreview').html(html);
 }
 
+$(document).on('click', '#btnViewQuotationDetails', function () {
+    const q = window.loadedQuotationData;
+    if (!q) return;
 
-$(document).on('click', '.quotation-row', function () {
+    const esc = v => $('<div>').text(v || '').html();
+    $('#qtnModalHeaderInfo').html(`
+        <div class="row g-2 small">
+            <div class="col-md-3"><strong>Quotation No:</strong><br><span class="text-primary fw-bold">${esc(q.quotation_no)}</span></div>
+            <div class="col-md-3"><strong>Date:</strong><br>${esc(q.qtnformatted_date)}</div>
+            <div class="col-md-4"><strong>Customer:</strong><br>${esc(q.customer_name)} ${q.customer_cr_cpr ? '(' + esc(q.customer_cr_cpr) + ')' : ''}</div>
+            <div class="col-md-2 text-md-end"><strong>Grand Total:</strong><br><span class="fw-bold text-success">${Number(q.grand_total || 0).toFixed(3)} BHD</span></div>
+        </div>
+    `);
 
-    let from = $(this).data('from');
-    let to = $(this).data('to');
-    let rate = $(this).data('rate');
-    let service = $(this).data('service');
-    let modelId = $(this).data('model');
-    let price = $(this).data('price');
-    let duration = $(this).data('duration');
-    let vat = $(this).data('vat');
+    let items = [];
+    try { items = JSON.parse(q.items || '[]'); } catch (e) {}
+    if (!Array.isArray(items) || !items.length) {
+        $('#qtnModalItemsTbody').html('<tr><td colspan="9" class="text-center text-muted py-3">No line items in this quotation.</td></tr>');
+    } else {
+        const rowsHtml = items.map((item, idx) => {
+            const fromFmt = formatQtnDtToDDMMYYYYHHmm(item.period_from);
+            const toFmt = formatQtnDtToDDMMYYYYHHmm(item.period_to);
+            const svcClean = String(item.service_name || '').replace(/\s+/g, ' ').trim();
+            const rateClean = String(item.rate_type_name || '').replace(/\s+/g, ' ').trim();
+            return `
+                <tr>
+                    <td>${idx + 1}</td>
+                    <td>
+                        <div class="fw-semibold">${esc(item.item_name || '-')}</div>
+                        <small class="text-muted">Qty: ${esc(item.qty || 1)}</small>
+                    </td>
+                    <td>
+                        <div>${esc(svcClean || '-')}</div>
+                        <small class="text-muted">${esc(rateClean || '-')}</small>
+                    </td>
+                    <td class="text-nowrap">${esc(fromFmt || '-')}</td>
+                    <td class="text-nowrap">${esc(toFmt || '-')}</td>
+                    <td class="text-end">${esc(item.duration || 0)}</td>
+                    <td class="text-end">${Number(item.price || 0).toFixed(3)}</td>
+                    <td class="text-end">${esc(item.vat || 0)}%</td>
+                    <td class="text-center">
+                        <button type="button" class="btn btn-sm btn-success btn-load-qtn-item"
+                            data-from="${esc(fromFmt)}"
+                            data-to="${esc(toFmt)}"
+                            data-rate="${esc(item.rate_type_id || item.rate_type_name)}"
+                            data-service="${esc(item.service_id || svcClean)}"
+                            data-model="${esc(item.item_model_id || item.model_id || '')}"
+                            data-model-name="${esc(item.item_name || '')}"
+                            data-price="${esc(item.price || 0)}"
+                            data-duration="${esc(item.duration || 0)}"
+                            data-vat="${esc(item.vat || 10)}">
+                            <i class="ri-download-line me-1"></i> Load
+                        </button>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+        $('#qtnModalItemsTbody').html(rowsHtml);
+    }
 
-    
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('quotationDetailsModal')).show();
+});
+
+$(document).on('click', '.btn-load-qtn-item', function () {
+    const $b = $(this);
+    const from = $b.data('from') || '';
+    const to = $b.data('to') || '';
+    const rate = mapQtnRateType($b.data('rate'));
+    const service = mapQtnServiceType($b.data('service'));
+    let modelId = String($b.data('model') || '').trim();
+    const modelName = String($b.data('model-name') || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const price = $b.data('price') || 0;
+    const duration = $b.data('duration') || 0;
+    const vat = $b.data('vat') || 10;
+
+    // Fallback: match #vehicleModel option by name if modelId is missing or not in dropdown
+    if ((!modelId || modelId === '0' || $('#vehicleModel option[value="' + modelId + '"]').length === 0) && modelName) {
+        $('#vehicleModel option').each(function () {
+            const optVal = String($(this).val() || '');
+            const optTxt = $(this).text().replace(/\s+/g, ' ').trim().toLowerCase();
+            if (optVal && optVal !== '0' && (optTxt === modelName || optTxt.includes(modelName) || modelName.includes(optTxt))) {
+                modelId = optVal;
+                return false;
+            }
+        });
+    }
+
+    // Autofill customer if not already populated
+    const q = window.loadedQuotationData;
+    if (q) {
+        $('#quotationRef').val(q.quotation_no || '');
+        if (!$('#customer_code').val() && q.customer_code) {
+            $('#customer_code').val(q.customer_code);
+            if (q.customer_name) {
+                const opt = new Option(q.customer_name, q.customer_code, true, true);
+                $('#selectCustomerFromSelect2').empty().append(opt).trigger('change.select2');
+            }
+            $('#customerName').val(q.customer_name || '');
+            $('#customerPhone').val(q.customer_phone || '');
+            $('#customerEmail').val(q.customer_email || '');
+            $('#customerAddress').val(q.customer_address || '');
+            $('#customerAttention').val(q.attention || '');
+            $('#customercprcr').val(q.customer_cr_cpr || '');
+        }
+    }
+
     $('.from_datetime').val(from);
     $('.to_datetime').val(to);
-
-    
-    $('.rate_type').val(rate);
-    $('.service').val(service);
-    
-    $('.price').val(price);
+    if (rate && rate !== '0') $('.rate_type').val(rate);
+    if (service && service !== '0') $('.service').val(service);
     $('.duration').val(duration);
+    $('.price').val(price);
     $('.vat').val(vat);
-  
-    
-    $('.quotation-row').removeClass('table-active');
-    $(this).addClass('table-active');
-     $('#ModelRef').val(modelId).trigger('change');;
-     loadVehiclesTableAvailability(modelId, from, to);
-    //loadVehiclesTable(modelId, '0')
-    
+
+    if (modelId && modelId !== '0') {
+        $('#ModelRef').val(modelId);
+        if ($('#vehicleModel option[value="' + modelId + '"]').length > 0) {
+            $('#vehicleModel').val(modelId).trigger('change.select2');
+        } else {
+            modelloadDropdown(modelId);
+        }
+    }
+
+    if (typeof line_item_calculation === 'function') {
+        line_item_calculation();
+    }
+
+    const modalInst = bootstrap.Modal.getInstance(document.getElementById('quotationDetailsModal'));
+    if (modalInst) modalInst.hide();
+
+    loadVehiclesTableAvailability(modelId || 'All', from || 'NA', to || 'NA');
+
+    const $vehCard = $('#vehicleContainer').closest('.card');
+    if ($vehCard.length) {
+        $('html, body').animate({ scrollTop: $vehCard.offset().top - 80 }, 350);
+    }
+
+    if (typeof setupDropdown === 'function') {
+        setupDropdown('dropdownContent', 'success', svgSuccess + 'Quotation line item loaded into Booking Details', 'click');
+    }
 });
 
 
@@ -1009,26 +1101,17 @@ $('#vehicleModelAvail').select2({
         });
     }
     
-$(document).on('select2:select select2:clear', '#vehicleModel', function (e) {
-    
+$(document).on('change select2:select select2:clear', '#vehicleModel', function (e) {
     // Empty selected vehicles when model changes
     selectedVehicles = [];
     updateSelectedFooter();
 
-    let modelId = $('#vehicleModel').val() || 'All';
+    let rawModel = $('#vehicleModel').val();
+    let modelId = (rawModel && rawModel !== '0') ? rawModel : 'All';
     $('#ModelRef').val(modelId).trigger('change');
-    let fromdate= $('.from_datetime').val();
-    let todate =  $('.to_datetime').val();
-    fromdate = fromdate ? fromdate : 'NA';
-    todate   = todate ? todate : 'NA';
-    if(fromdate=='NA' || todate=='NA')
-    {
-        loadVehiclesTable(modelId, '0');
-    }
-    else
-    {
-        loadVehiclesTableAvailability(modelId, fromdate, todate);
-    }
+    let fromdate = $('.from_datetime').val() || 'NA';
+    let todate   = $('.to_datetime').val() || 'NA';
+    loadVehiclesTableAvailability(modelId, fromdate, todate);
 });
 
 function loadVehiclesTable(modelId, vehicleNumber) {
@@ -1114,20 +1197,20 @@ function loadVehiclesTable(modelId, vehicleNumber) {
   }
   
  
-$('#vehicleSearch').on('keyup', function() {
-        var searchValue = $(this).val().toLowerCase();
+$('#vehicleSearch').on('input keyup', function() {
+    var searchValue = $.trim($(this).val()).toLowerCase();
 
-        $('#vehicleContainer .vehicle-card').each(function() {
-           
-            var vehicleNumber = $(this).find('.veh_no').text().toLowerCase();
-
-            if (vehicleNumber.indexOf(searchValue) > -1) {
-                $(this).closest('.col-12').show(); 
-            } else {
-                $(this).closest('.col-12').hide(); 
-            }
-        });
+    $('#vehicleContainer .vehicle-card').each(function() {
+        var cardText = $(this).text().toLowerCase();
+        var btnVehNo = String($(this).find('.btn_vehicle_select').attr('data-veh_no') || '').toLowerCase();
+        var $col = $(this).parent();
+        if (searchValue === '' || cardText.indexOf(searchValue) > -1 || btnVehNo.indexOf(searchValue) > -1) {
+            $col.show();
+        } else {
+            $col.hide();
+        }
     });
+});
 
 
 function toggleFooter(isOpen) {
@@ -1337,20 +1420,41 @@ $(document).on('click', '.btn_vehicle_select', function () {
     let message = '';
     let showConfirm = false;
 
-    // ✅ LOCAL DATE CHECKS
-    if (passingDate && new Date(passingDate) >= from && new Date(passingDate) <= to) {
+    // ✅ LOCAL DATE CHECKS (within booking period OR already due/expired before To Date)
+    const fmtDueDt = dStr => {
+        if (!dStr || String(dStr).includes('0000-00-00')) return null;
+        const d = new Date(dStr);
+        return isNaN(d.getTime()) ? null : d;
+    };
+    const _monthsShort = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const fmtFriendlyDate = (dStr) => {
+        if (!dStr) return '-';
+        const s = String(dStr).trim();
+        const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (m) return `${m[3]} ${_monthsShort[parseInt(m[2], 10) - 1] || m[2]} ${m[1]}`;
+        const d = new Date(s);
+        if (!isNaN(d.getTime())) return `${String(d.getDate()).padStart(2,'0')} ${_monthsShort[d.getMonth()]} ${d.getFullYear()}`;
+        return s;
+    };
+    const pDt = fmtDueDt(passingDate);
+    if (pDt && pDt <= to) {
         showConfirm = true;
-        message += '⚠️ Passing date falls within selected range<br>';
+        const tag = pDt < from ? 'already expired/due before booking' : 'falls within booking period';
+        message += `⚠️ <strong>Passing</strong> (${fmtFriendlyDate(passingDate)}) ${tag}<br>`;
     }
 
-    if (insuranceDate && new Date(insuranceDate) >= from && new Date(insuranceDate) <= to) {
+    const iDt = fmtDueDt(insuranceDate);
+    if (iDt && iDt <= to) {
         showConfirm = true;
-        message += '⚠️ Insurance date falls within selected range<br>';
+        const tag = iDt < from ? 'already expired/due before booking' : 'falls within booking period';
+        message += `⚠️ <strong>Insurance</strong> (${fmtFriendlyDate(insuranceDate)}) ${tag}<br>`;
     }
 
-    if (maintenanceDate && new Date(maintenanceDate) >= from && new Date(maintenanceDate) <= to) {
+    const mDt = fmtDueDt(maintenanceDate);
+    if (mDt && mDt <= to) {
         showConfirm = true;
-        message += '⚠️ Maintenance date falls within selected range<br>';
+        const tag = mDt < from ? 'already due before booking' : 'falls within booking period';
+        message += `⚠️ <strong>Maintenance</strong> (${fmtFriendlyDate(maintenanceDate)}) ${tag}<br>`;
     }
 
     let vehicleId = $btn.data('id');
@@ -1369,11 +1473,21 @@ $(document).on('click', '.btn_vehicle_select', function () {
         success: function (res) {
 
             const esc = (v) => $('<div>').text(v || '').html();
+            const fmtDt = (v) => {
+                if (!v) return '-';
+                const s = String(v).trim();
+                const m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s]+(\d{2}):(\d{2}))?/);
+                if (m) {
+                    const mon = _monthsShort[parseInt(m[2], 10) - 1] || m[2];
+                    return `${m[3]} ${mon} ${m[1]}${m[4] ? ', ' + m[4] + ':' + m[5] : ''}`;
+                }
+                return s;
+            };
             const fmtBookings = (list) => list.map(b => {
                 const no = b.booking_no ? `<strong>${esc(b.booking_no)}</strong>` : 'Booking';
                 const cust = b.customer_name ? ` — ${esc(b.customer_name)}` : '';
                 const st = b.book_status ? ` <span class="badge bg-label-warning">${esc(b.book_status)}</span>` : '';
-                return `<div class="small ms-2 mb-1">• ${no}${cust}${st}<br><span class="text-muted ms-2">${esc(b.book_from_date)} to ${esc(b.book_to_date)}</span></div>`;
+                return `<div class="small ms-2 mb-1">• ${no}${cust}${st}<br><span class="text-muted ms-2">${esc(fmtDt(b.book_from_date))} &rarr; ${esc(fmtDt(b.book_to_date))}</span></div>`;
             }).join('');
 
             const overlapping = (res && Array.isArray(res.overlapping_bookings)) ? res.overlapping_bookings : [];
@@ -1613,23 +1727,38 @@ $('.service').on('change', function () {
     // optional: trigger recalculation
     $('.vat').trigger('input');
 });
-$('.service, .rate_type, .from_datetime, .to_datetime, .price, .vat, .duration')
-.on('input change', function () {
-    let modelId = $('#ModelRef').val() || 'All';
-    let fromDate = $('.from_datetime').val();
-    let toDate   = $('.to_datetime').val();
-    
-    if (fromDate !== '' && toDate !== '') {
-        loadVehiclesTableAvailability(modelId, fromDate, toDate);
+function syncBookingDetailsToSelectedVehicles() {
+    if (!Array.isArray(selectedVehicles) || selectedVehicles.length === 0) return;
+    const latest = getBookingDetails();
+    selectedVehicles.forEach(v => {
+        v.booking = Object.assign({}, latest);
+    });
+    if (typeof updateSelectedFooter === 'function') {
+        updateSelectedFooter();
     }
+}
+
+$('.service, .rate_type, .from_datetime, .to_datetime, .price, .vat, .duration, #booking_notes')
+.on('input change', function () {
     line_item_calculation();
+    syncBookingDetailsToSelectedVehicles();
+
+    if ($(this).hasClass('from_datetime') || $(this).hasClass('to_datetime')) {
+        let modelId = $('#ModelRef').val() || 'All';
+        let fromDate = $.trim($('.from_datetime').val());
+        let toDate   = $.trim($('.to_datetime').val());
+        if (fromDate.length >= 10 && toDate.length >= 10) {
+            loadVehiclesTableAvailability(modelId, fromDate, toDate);
+        } else if (fromDate === '' && toDate === '') {
+            loadVehiclesTableAvailability(modelId, 'NA', 'NA');
+        }
+    }
 });
 
 $(document).on('input change', '.watch-field', function () {
-   
     recalculate();
     line_item_calculation();
-     
+    syncBookingDetailsToSelectedVehicles();
 });
 
 $(document).on('click', '#recalcBtn', function () {
@@ -1737,6 +1866,7 @@ function recalculate()
             // Populate unit price and run calculation
             $('.price').val(unit_amt);
             line_item_calculation();
+            syncBookingDetailsToSelectedVehicles();
         },
         error: function () {
             alert('Server error occurred');
@@ -1750,6 +1880,17 @@ function recalculate()
 function renderVehicleTable(selectedVehicles) {
 
     let tbody = '';
+
+    const _mNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const fmtEditorDt = (val) => {
+        if (!val) return '-';
+        const s = String(val).trim();
+        let m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s]+(\d{2}):(\d{2}))?/);
+        if (m) return `${m[3]} ${_mNames[parseInt(m[2], 10) - 1] || m[2]} ${m[1]}${m[4] ? ', ' + m[4] + ':' + m[5] : ''}`;
+        m = s.match(/^(\d{2})-(\d{2})-(\d{4})(?:\s+(\d{2}):(\d{2}))?/);
+        if (m) return `${m[1]} ${_mNames[parseInt(m[2], 10) - 1] || m[2]} ${m[3]}${m[4] ? ', ' + m[4] + ':' + m[5] : ''}`;
+        return s;
+    };
 
     selectedVehicles.forEach((v, index) => {
 
@@ -1780,8 +1921,8 @@ function renderVehicleTable(selectedVehicles) {
             
             <!-- Booking -->
             <td style="min-width:220px;">
-                From: ${b.fromDate || '-'} <br>
-                To: ${b.toDate || '-'} <br>
+                From: ${fmtEditorDt(b.fromDate)} <br>
+                To: ${fmtEditorDt(b.toDate)} <br>
                 Rate: ${b.rateTypeText || '-'} <br>
                 Service: ${b.serviceText || '-'}
             </td>
@@ -1862,6 +2003,7 @@ $(document).on('click', '#proceedSelectedVehicles', function () {
 
     else
     {
+        syncBookingDetailsToSelectedVehicles();
         
         
         switch(serviceType)
@@ -1902,6 +2044,19 @@ $(document).on('click', '#proceedSelectedVehicles', function () {
        
        
     });
+$(document).on('click', '#btnShowAllAvailVehicles', function () {
+    let fromDate = $('.from_datetime').val() || 'NA';
+    let toDate   = $('.to_datetime').val() || 'NA';
+    $('#vehicleSearch').val('');
+    if ($('#vehicleModel').hasClass('select2-hidden-accessible')) {
+        $('#vehicleModel').val('0').trigger('change.select2');
+    } else {
+        $('#vehicleModel').val('0');
+    }
+    $('#ModelRef').val('All');
+    loadVehiclesTableAvailability('All', fromDate, toDate);
+});
+
 $(document).on('click', '.deleteVehicle', function () {
 
     let index = $(this).data('index');
@@ -2126,12 +2281,24 @@ $(document).on('click', '.booking-banner', function (e) {
                 ? `<div class="fw-semibold">${$('<div>').text(b.booking_no || '-').html()}</div><div class="small text-muted">${$('<div>').text(b.customer_name || '-').html()}</div>`
                 : '<span class="text-muted">-</span>';
 
+            const _mShort = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+            const fmtBookingDt = (v) => {
+                if (!v) return '-';
+                const s = String(v).trim();
+                const m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T\s]+(\d{2}):(\d{2}))?/);
+                if (m) {
+                    const mon = _mShort[parseInt(m[2], 10) - 1] || m[2];
+                    return `${m[3]} ${mon} ${m[1]}${m[4] ? ', ' + m[4] + ':' + m[5] : ''}`;
+                }
+                return s;
+            };
+
             rows += `
                 <tr>
                     <td>${index + 1}</td>
                     <td>${refInfo}</td>
-                    <td>${b.from}</td>
-                    <td>${b.to}</td>
+                    <td class="text-nowrap">${$('<div>').text(fmtBookingDt(b.from)).html()}</td>
+                    <td class="text-nowrap">${$('<div>').text(fmtBookingDt(b.to)).html()}</td>
                     <td>
                         <span class="badge bg-${badgeClass}">
                             ${b.status}
@@ -2176,12 +2343,21 @@ $(document).ready(function() {
         modelloadDropdown(false);
         modelloadDropdownAvail(false);
         $('#ModelRef').val('').trigger('change');
+        if ($('#bookingTypeMain').val() === 'quotation') {
+            loadApprovedQuotationsDropdown();
+        }
+        
+        // Reload vehicles for the newly selected company
+        loadVehiclesTableAvailability('All', 'NA', 'NA');
         
         // Redirect to Step 1
         if (typeof window.stepper !== 'undefined') {
             window.stepper.to(1);
         }
     });
+
+    // Initial load of Available & Parking vehicles on single-page Reservation view
+    loadVehiclesTableAvailability('All', 'NA', 'NA');
 });
 
 function formatDate(dateStr) {

@@ -1,3 +1,30 @@
+<style>
+  #dcWizard.dc-single-page .bs-stepper-header {
+    display: none !important;
+  }
+  #dcWizard.dc-single-page .bs-stepper-content {
+    padding: 1.25rem !important;
+    background-color: #f8f9fc;
+  }
+  #dcWizard.dc-single-page .bs-stepper-content .content {
+    display: block !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    background: #ffffff;
+    border: 1px solid #e3e8f2;
+    border-radius: 0.65rem;
+    padding: 1.15rem 1.25rem;
+    margin-bottom: 1rem;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+  }
+  #dcWizard.dc-single-page .bs-stepper-content .content:last-child {
+    margin-bottom: 0;
+  }
+  #dcWizard.dc-single-page .btn-prev,
+  #dcWizard.dc-single-page .btn-next {
+    display: none !important;
+  }
+</style>
 <div class="modal fade" id="directContractWizardModal" data-bs-backdrop="static">
   <div class="modal-dialog modal-xl modal-dialog-scrollable">
     <div class="modal-content">
@@ -5,8 +32,8 @@
       <!-- HEADER -->
       <div class="modal-header custom-modal-header bg-danger">
         <div>
-          <h5 class="mb-0 text-white">Generate Direct Contract</h5>
-          <small class="text-white">Multiple Vehicles Supported</small>
+          <h5 class="mb-0 text-white" id="dcModalTitle">Generate Direct Contract</h5>
+          <small class="text-white" id="dcModalSubtitle">Multiple Vehicles Supported</small>
         </div>
         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
       </div>
@@ -388,34 +415,35 @@
             </div>
         </div>
 
-        <h6 class="fw-bold text-primary mb-2">Car Survey (OUT — تسليم للزبون)</h6>
-        <div class="p-2 mb-4 rounded border bg-white">
-            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-                <small class="text-muted">Click on the car diagram to mark scratches/damages (✕) or switch to Draw mode.</small>
-                <div class="btn-group btn-group-sm" role="group">
-                    <button type="button" class="btn btn-outline-primary active" onclick="CarSurveyWidget.setMode('dc_survey_out_{ID}', 'x'); $(this).addClass('active').siblings().removeClass('active');">
-                        <i class="ri-close-line me-1"></i>Mark ✕
-                    </button>
-                    <button type="button" class="btn btn-outline-primary" onclick="CarSurveyWidget.setMode('dc_survey_out_{ID}', 'line'); $(this).addClass('active').siblings().removeClass('active');">
-                        <i class="ri-pencil-line me-1"></i>Draw
-                    </button>
-                    <button type="button" class="btn btn-outline-secondary" onclick="CarSurveyWidget.undo('dc_survey_out_{ID}')">
-                        <i class="ri-arrow-go-back-line"></i> Undo
-                    </button>
-                    <button type="button" class="btn btn-outline-danger" onclick="CarSurveyWidget.clear('dc_survey_out_{ID}')">
-                        <i class="ri-delete-bin-line"></i> Clear
-                    </button>
+        <div class="row g-3 mb-2">
+            <div class="col-lg-6">
+                <h6 class="fw-bold text-primary mb-2">Car Survey (OUT — تسليم للزبون)</h6>
+                <div class="p-2 rounded border bg-white h-100">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                        <small class="text-muted">Click on the car diagram to mark scratches/damages (✕) or switch to Draw mode.</small>
+                        <div class="btn-group btn-group-sm" role="group">
+                            <button type="button" class="btn btn-outline-primary active" onclick="CarSurveyWidget.setMode('dc_survey_out_{ID}', 'x'); $(this).addClass('active').siblings().removeClass('active');">
+                                <i class="ri-close-line me-1"></i>Mark ✕
+                            </button>
+                            <button type="button" class="btn btn-outline-primary" onclick="CarSurveyWidget.setMode('dc_survey_out_{ID}', 'line'); $(this).addClass('active').siblings().removeClass('active');">
+                                <i class="ri-pencil-line me-1"></i>Draw
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary" onclick="CarSurveyWidget.undo('dc_survey_out_{ID}')">
+                                <i class="ri-arrow-go-back-line"></i> Undo
+                            </button>
+                            <button type="button" class="btn btn-outline-danger" onclick="CarSurveyWidget.clear('dc_survey_out_{ID}')">
+                                <i class="ri-delete-bin-line"></i> Clear
+                            </button>
+                        </div>
+                    </div>
+                    <div class="text-center">
+                        <canvas id="dc_survey_out_{ID}" width="360" height="220" class="border rounded" style="max-width: 100%; cursor: crosshair; touch-action: none;"></canvas>
+                    </div>
                 </div>
             </div>
-            <div class="text-center">
-                <canvas id="dc_survey_out_{ID}" width="360" height="220" class="border rounded" style="max-width: 100%; cursor: crosshair; touch-action: none;"></canvas>
-            </div>
-        </div>
-
-        <h6 class="fw-bold text-primary mb-3">Rentout Images</h6>
-        <div class="row mb-4">
-            <div class="col-12">
-                <div class="p-4 border border-dashed rounded text-center mb-3">
+            <div class="col-lg-6">
+                <h6 class="fw-bold text-primary mb-2">Rentout Images</h6>
+                <div class="p-4 border border-dashed rounded text-center mb-2">
                     <i class="ri-camera-lens-fill text-muted" style="font-size: 2rem;"></i>
                     <p class="mb-2 text-muted">Take photos or select images to auto-upload.</p>
                     <label for="carImages_{ID}" class="btn btn-outline-primary btn-sm rounded-pill" style="cursor: pointer;">
@@ -423,7 +451,7 @@
                     </label>
                     <input type="file" id="carImages_{ID}" class="d-none dc-car-images" data-vid="{ID}" multiple accept="image/*" capture="environment">
                 </div>
-                <div id="preview_{ID}" class="d-flex flex-wrap gap-2 mt-3"></div>
+                <div id="preview_{ID}" class="d-flex flex-wrap gap-2 mt-2"></div>
             </div>
         </div>
         
@@ -546,47 +574,51 @@
 <div class="modal fade" id="contractConditionsModal" tabindex="-1" style="z-index: 10080 !important;">
     <div class="modal-dialog modal-xl modal-dialog-scrollable">
         <div class="modal-content">
-            <div class="modal-header custom-modal-header">
-                <h5 class="modal-title"><i class="ri-list-settings-line me-2"></i>Contract Settings — Conditions Configurator</h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            <div class="modal-header custom-modal-header bg-danger">
+                <div>
+                    <h5 class="modal-title text-white mb-0"><i class="ri-list-settings-line me-2"></i>Contract Terms &amp; Conditions Configurator</h5>
+                    <small class="text-white-50">Configure bilingual (English / Arabic) contract conditions &amp; rates per company</small>
+                </div>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
             </div>
-            <div class="modal-body">
-                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                    <div class="d-flex align-items-center gap-2">
-                        <label for="condCompanySelect" class="fw-semibold mb-0">Company:</label>
-                        <select id="condCompanySelect" class="form-select form-select-sm" style="min-width: 220px;"></select>
+            <div class="modal-body bg-light p-3">
+                <!-- Toolbar Card -->
+                <div class="card border-0 shadow-xs mb-3">
+                    <div class="card-body py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <span class="fw-semibold text-dark small mb-0"><i class="ri-building-line me-1 text-primary"></i>Company:</span>
+                            <select id="condCompanySelect" class="form-select form-select-sm" style="min-width: 240px;"></select>
+                            <span id="condCountBadge" class="badge bg-label-primary rounded-pill">0 Conditions</span>
+                        </div>
+                        <button type="button" id="btnAddContractConditionRow" class="btn btn-sm btn-success">
+                            <i class="ri-add-line me-1"></i> Add Condition
+                        </button>
                     </div>
-                    <button type="button" id="btnAddContractConditionRow" class="btn btn-sm btn-success">
-                        <i class="ri-add-line me-1"></i> Add Condition
+                </div>
+
+                <!-- Helper Tip -->
+                <div class="alert alert-info border-0 py-2 px-3 small mb-3 d-flex align-items-center gap-2">
+                    <i class="ri-information-line fs-5 flex-shrink-0"></i>
+                    <div>
+                        Enter conditions in <strong>English</strong>, <strong>Arabic</strong>, or both (leave either language blank if not needed). Use <code>{EXTRA_DAY_RATE}</code> in <strong>Value / Rate</strong> to auto-fill the contract's daily extra rate (e.g. <code>BD 5.000/- For Day</code>).
+                    </div>
+                </div>
+
+                <!-- Conditions List -->
+                <div id="contractConditionsTbody" class="d-flex flex-column gap-2">
+                    <div class="card border-0 shadow-xs p-4 text-center text-muted">Loading conditions...</div>
+                </div>
+            </div>
+            <div class="modal-footer border-top bg-white d-flex justify-content-between align-items-center">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-outline-success" onclick="$('#btnAddContractConditionRow').click();">
+                        <i class="ri-add-line me-1"></i> Add Row
+                    </button>
+                    <button type="button" id="btnSaveContractConditions" class="btn btn-primary px-4">
+                        <i class="ri-save-line me-1"></i> Save Conditions
                     </button>
                 </div>
-
-                <div class="alert alert-info py-2 px-3 small mb-3">
-                    Configure contract conditions in <strong>English</strong>, <strong>Arabic</strong>, or both (leave either language blank if not needed). Use <code>{EXTRA_DAY_RATE}</code> in Value to automatically display the contract's daily extra rate (e.g. <code>BD 5.000/- For Day</code>).
-                </div>
-
-                <div class="table-responsive">
-                    <table class="table table-bordered table-sm align-middle mb-0" id="contractConditionsTable">
-                        <thead class="table-light">
-                            <tr>
-                                <th style="width: 45px;" class="text-center">#</th>
-                                <th>Condition (English)</th>
-                                <th class="text-end">Condition (Arabic / عربي)</th>
-                                <th style="width: 210px;">Value / Rate</th>
-                                <th style="width: 120px;" class="text-center">Actions</th>
-                            </tr>
-                        </thead>
-                        <tbody id="contractConditionsTbody">
-                            <tr><td colspan="5" class="text-center text-muted py-3">Loading conditions...</td></tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-            <div class="modal-footer border-top d-flex justify-content-between">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
-                <button type="button" id="btnSaveContractConditions" class="btn btn-primary">
-                    <i class="ri-save-line me-1"></i> Save Conditions
-                </button>
             </div>
         </div>
     </div>

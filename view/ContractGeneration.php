@@ -13,6 +13,8 @@ checkLogin();
 ?>
 <?php
 include('envinclude.php');
+require_once ROOT_PATH . '/model/common/VehicleStatusHelper.php';
+$cgContractStatusColors = VehicleStatusHelper::getContractStatusColorMap();
 ?>
 <!doctype html>
 
@@ -99,7 +101,15 @@ include('envinclude.php');
 }
 
 tr.shown {
-    background-color: #fff3cd !important; /* highlight parent row */
+    background-color: var(--brand-tint, #fff3cd) !important; /* highlight parent row */
+}
+#bookingTable1 td.dt-control::before {
+    display: none !important;
+    content: none !important;
+}
+#bookingTable1 td.dt-control {
+    cursor: pointer;
+    vertical-align: middle;
 }
 #dropdownContent {
      position: fixed !important;
@@ -236,6 +246,8 @@ tr.shown {
              
               <?php include('templates/VehicleContractGeneration/terms_condition_modal.php'); ?>
                <?php include('templates/VehicleContractGeneration/walkin_contract_model.php'); ?>
+               <?php include('templates/DirectContract/direct_contract_wizard_modal.php'); ?>
+               <?php include('templates/VehicleContractList/return_receipt_modal.php'); ?>
                
               
              
@@ -302,6 +314,12 @@ tr.shown {
     <script src="https://cdnjs.cloudflare.com/ajax/libs/Ladda/1.0.6/ladda.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/signature_pad@4.0.0/dist/signature_pad.umd.min.js"></script>
      <script src="../httpdocs/user_js/vehicle_info.js"></script>
+     <script src="https://cdn.jsdelivr.net/npm/dayjs@1/dayjs.min.js"></script>
+     <script src="https://cdn.jsdelivr.net/npm/dayjs@1/plugin/customParseFormat.js"></script>
+     <script>dayjs.extend(window.dayjs_plugin_customParseFormat);</script>
+     <script src="../httpdocs/user_js/car_survey_widget.js?v=<?= time() ?>"></script>
+     <script src="../httpdocs/user_js/return_receipt_modal.js?v=<?= time() ?>"></script>
+     <script src="../httpdocs/user_js/direct_contract_wizard.js?v=<?= time() ?>"></script>
     <script>
 
 $(document).ready(function() {
@@ -483,16 +501,8 @@ let otpVerified = false;
  $('#selectCustomerFromSelect2').select2({
     placeholder: 'Search customer by name, mobile or cpr/cr',
     allowClear: true,
-    minimumInputLength: 2,
-    tags: true, 
-    createTag: function (params) {
-        let term = $.trim(params.term);
-
-        if (term === '') {
-            return null;
-        }
-
-    },
+    minimumInputLength: 1,
+    tags: false,
 
     ajax: {
         url: '/SearchCustomerDetails',
@@ -531,17 +541,22 @@ let otpVerified = false;
 function formatCustomer(customer) {
     if (!customer.id) return customer.text;
 
+    const code = customer.customer_code ? `${customer.customer_code} - ` : '';
+    const mob = customer.customer_mobile || '-';
+    const cpr = customer.customer_cr_cpr || '-';
     return $(`
         <div>
-            <strong>${customer.customer_name} | ${customer.customer_mobile} | ${customer.customer_cr_cpr}</strong>
+            <strong>${code}${customer.customer_name || ''}</strong>
+            <div class="small text-muted">Mobile: ${mob} | CPR/CR: ${cpr}</div>
         </div>
     `);
 }
 
 function formatCustomerSelection(customer) {
-    return customer.customer_name
-        ? `${customer.customer_name}`
-        : customer.text;
+    if (!customer.customer_name) return customer.text;
+    return customer.customer_mobile
+        ? `${customer.customer_name} (${customer.customer_mobile})`
+        : `${customer.customer_name}`;
 }
 
 
@@ -652,8 +667,30 @@ function searchBookingList()
    load_booking_list(customer_code, filter_from, filter_to, booking_status, company_id);
 }
 
+ window.CONTRACT_STATUS_COLOR_MAP = <?= json_encode($cgContractStatusColors, JSON_UNESCAPED_UNICODE) ?>;
+ function renderContractStatusBadge(statusText, labelOverride = null) {
+     const st = String(statusText || '').trim();
+     const disp = labelOverride || st;
+     let k = st.toLowerCase().replace(/\s+/g, '');
+     if (k === 'return') k = 'returned';
+     if (k === 'extend') k = 'extended';
+     if (k === 'cancel' || k === 'canceled') k = 'cancelled';
+     if (k === 'replace') k = 'replaced';
+     if (k === 'hold') k = 'onhold';
+     if (k === 'booked' || k === 'pending') {
+         if (!(window.CONTRACT_STATUS_COLOR_MAP || {})[k] && (window.CONTRACT_STATUS_COLOR_MAP || {})['generated']) {
+             k = 'generated';
+         }
+     }
+     const m = (window.CONTRACT_STATUS_COLOR_MAP || {})[k];
+     if (m && m.badge_color) {
+         return `<span class="badge rounded-pill" style="background-color:${m.badge_color};color:${m.text_color || '#ffffff'};">${disp}</span>`;
+     }
+     return `<span class="badge rounded-pill bg-label-secondary">${disp}</span>`;
+ }
+
  var table;
- load_booking_list();
+ load_booking_list('All', $('#filter_from_date').val() || '', $('#filter_to_date').val() || '', 'All', 'all');
 function load_booking_list(
     customer_code = 'All',
     filter_from = '',
@@ -690,10 +727,10 @@ function load_booking_list(
     //ajax: '/VehicleContractGeneration',
    columns: [
     {
-        className: 'dt-control',
+        className: 'dt-control text-center',
         orderable: false,
         data: null,
-        defaultContent: '<i class="ri-add-line"></i>'
+        defaultContent: '<span class="btn btn-xs btn-icon btn-outline-primary rounded-circle" style="width:24px;height:24px;padding:0;"><i class="ri-add-line"></i></span>'
     },
     {
         data: null,
@@ -739,12 +776,12 @@ function load_booking_list(
         let total = d.entries.length;
 
         let badges = [];
-        if (d.pending_count > 0) badges.push(`<span class="badge rounded-pill bg-label-warning">Pending: ${d.pending_count}</span>`);
-        if (d.confirmed_count > 0) badges.push(`<span class="badge rounded-pill bg-label-info">Confirmed: ${d.confirmed_count}</span>`);
-        if (d.rentout_count > 0) badges.push(`<span class="badge rounded-pill bg-label-success">Rentout: ${d.rentout_count}</span>`);
-        if (d.return_count > 0) badges.push(`<span class="badge rounded-pill bg-label-primary">Return: ${d.return_count}</span>`);
-        if (d.cancelled_count > 0) badges.push(`<span class="badge rounded-pill bg-label-danger">Cancelled: ${d.cancelled_count}</span>`);
-        if (d.closed_count > 0) badges.push(`<span class="badge rounded-pill bg-label-secondary">Closed: ${d.closed_count}</span>`);
+        if (d.pending_count > 0) badges.push(renderContractStatusBadge('Booked', `Pending: ${d.pending_count}`));
+        if (d.confirmed_count > 0) badges.push(renderContractStatusBadge('Confirmed', `Confirmed: ${d.confirmed_count}`));
+        if (d.rentout_count > 0) badges.push(renderContractStatusBadge('Rentout', `Rentout: ${d.rentout_count}`));
+        if (d.return_count > 0) badges.push(renderContractStatusBadge('Returned', `Return: ${d.return_count}`));
+        if (d.cancelled_count > 0) badges.push(renderContractStatusBadge('Cancelled', `Cancelled: ${d.cancelled_count}`));
+        if (d.closed_count > 0) badges.push(renderContractStatusBadge('Closed', `Closed: ${d.closed_count}`));
         
         let badgesHtml = badges.length > 0 ? badges.join(' ') : '';
 
@@ -784,11 +821,11 @@ $('#bookingTable1 tbody').on('click', 'td.dt-control', function () {
     if (row.child.isShown()) {
         row.child.hide();
         tr.removeClass('shown');
-        $(this).html('<i class="ri-add-line"></i>');
+        $(this).html('<span class="btn btn-xs btn-icon btn-outline-primary rounded-circle" style="width:24px;height:24px;padding:0;"><i class="ri-add-line"></i></span>');
     } else {
         row.child(format(row.data())).show();
         tr.addClass('shown');
-        $(this).html('<i class="ri-subtract-line"></i>');
+        $(this).html('<span class="btn btn-xs btn-icon btn-primary rounded-circle" style="width:24px;height:24px;padding:0;"><i class="ri-subtract-line"></i></span>');
          setTimeout(function () {
     
                 $(row.child()).find('[data-bs-toggle="tooltip"]').each(function () {
@@ -870,32 +907,22 @@ function format(d) {
                     ${row.chassis_number ? `<br><small class="text-muted">Chassis: ${row.chassis_number}</small>` : ''}
                 </td>
                 <td>${row.model_name}</td>
-                <td>${row.from_date ? moment(row.from_date).format((window.SYS_DATE_FORMAT ? window.SYS_DATE_FORMAT : 'DD-MM-YYYY') + ' HH:mm') : '-'}</td>
-                <td>${row.to_date ? moment(row.to_date).format((window.SYS_DATE_FORMAT ? window.SYS_DATE_FORMAT : 'DD-MM-YYYY') + ' HH:mm') : '-'}</td>
-                <td  class="status-cell">
-                    <span class="badge rounded-pill ${
-                        row.book_status === 'Booked' ? 'bg-label-warning' :
-                         row.book_status === 'Pending' ? 'bg-label-warning' :
-                         row.book_status === 'Confirmed' ? 'bg-label-info' :
-                         row.book_status === 'Rentout' ? 'bg-label-success' :
-                          row.book_status === 'Extended' ? 'bg-label-success' :
-                         row.book_status === 'Return' || row.book_status === 'Returned' ? 'bg-label-primary' :
-                         row.book_status === 'Cancelled' ? 'bg-label-danger' :
-                         'bg-label-secondary'
-                    }">
-                        ${row.book_status}
-                    </span>
+                <td class="text-nowrap">${row.from_date ? moment(row.from_date).format('DD MMM YYYY, HH:mm') : '-'}</td>
+                <td class="text-nowrap">${row.to_date ? moment(row.to_date).format('DD MMM YYYY, HH:mm') : '-'}</td>
+                <td class="status-cell">
+                    ${renderContractStatusBadge(row.book_status)}
                 </td>
                <td class="text-nowrap">
                     <div class="d-flex gap-1">
                          ${dropdownHtml}
+                        ${(!row.contract_id && (!row.book_status || ['Booked', 'Confirmed', 'Cancelled'].includes(row.book_status))) ? `
                         <!-- Generate Contract -->
                         <button class="btn btn-sm btn-primary generate-contract"
                                 data-id="${row.ids}" data-vehicle="${row.vehicle_id}"  data-customer_code="${row.customer_code}" data-booking_ref="${row.booking_ref}" data-model_id="${row.model_id}"
                                 data-bs-toggle="tooltip"
                                 title="Generate Contract">
                             <i class="ri ri-file-text-line me-1"></i> Generate Contract
-                        </button>
+                        </button>` : ''}
                 
                        
                          <!-- Signature buttons removed and moved to the modal -->                
@@ -1261,37 +1288,28 @@ $(document).on('click', '.generate-contract', function () {
 
 });
 
-function openContractModal(id,vehicleid,customer_code,model_ids, isReadOnly = false, readOnlyMsg = '') {
+function openContractModal(id, vehicleid, customer_code, model_ids, isReadOnly = false, readOnlyMsg = '') {
     let hasManage = window.USER_PERMISSIONS && (window.USER_PERMISSIONS.includes('*') || window.USER_PERMISSIONS.includes('generate_contract_manage'));
-    
+
+    $('#btn_save_dc_contract').addClass('d-none');
     if (!hasManage || isReadOnly) {
-        $('#btn_save_contract').hide();
-        $('#btn_save_rentout_contract').hide();
-        $('#btn_terms_condition').hide();
-        $('#btnClearHirer_wizard').hide();
-        $('#btnClearDelivery_wizard').hide();
-        $('[for="carImages"]').hide();
+        $('#btn_save_rentout_dc_contract').addClass('d-none');
     } else {
-        $('#btn_save_contract').show();
-        $('#btn_save_rentout_contract').show();
-        $('#btn_terms_condition').show();
-        $('#btnClearHirer_wizard').show();
-        $('#btnClearDelivery_wizard').show();
-        $('[for="carImages"]').show();
+        $('#btn_save_rentout_dc_contract').removeClass('d-none');
     }
 
     if (isReadOnly) {
         if (!readOnlyMsg) {
             readOnlyMsg = "The contract has already been generated, so it cannot be edited at this stage. You can only view the contract details.";
         }
-        $('#contract_readonly_alert').remove();
-        $('#contractModal .modal-header').after(`
-            <div id="contract_readonly_alert" class="alert alert-warning m-3 mb-0" role="alert">
+        $('#dc_readonly_alert').remove();
+        $('#directContractWizardModal .modal-header').after(`
+            <div id="dc_readonly_alert" class="alert alert-warning m-3 mb-0" role="alert">
                 <i class="ri-alert-line me-2"></i> ${readOnlyMsg}
             </div>
         `);
     } else {
-        $('#contract_readonly_alert').remove();
+        $('#dc_readonly_alert').remove();
     }
 
     $.ajax({
@@ -1300,13 +1318,123 @@ function openContractModal(id,vehicleid,customer_code,model_ids, isReadOnly = fa
         contentType: 'application/json',
         data: JSON.stringify({
             action: 'GetContractDetails',
-            bookingid:id,vehicleid:vehicleid,customer_code:customer_code,model_ids:model_ids
+            bookingid: id,
+            vehicleid: vehicleid,
+            customer_code: customer_code,
+            model_ids: model_ids
         }),
         success: function (res) {
-          populateContractModal(res);
-            new bootstrap.Modal(document.getElementById('contractModal')).show();
-            // Initialize signature data but defer canvas sizing until the tab is shown
-            initSignaturePads(res.customer_name || $('#c_name').text(), id);
+            let data = (typeof res === 'string') ? JSON.parse(res) : res;
+            let cust = data.customer || {};
+            let veh = data.vehicle || {};
+            let contract = data.contract || {};
+            let bookingMeta = data.booking || {};
+            let bookDetails = {};
+            try {
+                bookDetails = JSON.parse(contract.book_details_json || bookingMeta.book_details_json || '{}') || {};
+            } catch (e) { bookDetails = {}; }
+
+            let isRentoutSrc = (data.source === 'rentout');
+            let rawRateType = isRentoutSrc ? (bookDetails.rate_type_id || bookDetails.rate_type || 'day') : (bookDetails.rateType || 'day');
+            let rateTypeMap = { hour: 'Hourly', day: 'Daily', week: 'Weekly', month: 'Monthly', year: 'Yearly' };
+            let rateTypeText = isRentoutSrc
+                ? (bookDetails.rate_type || rateTypeMap[rawRateType] || rawRateType)
+                : (bookDetails.rateTypeText || rateTypeMap[rawRateType] || rawRateType);
+
+            let rawService = isRentoutSrc ? (bookDetails.service_id || '1') : (bookDetails.service || '1');
+            let serviceMap = { '1': 'Rental Without Driver', '2': 'Rental With Driver' };
+            let serviceText = isRentoutSrc
+                ? (bookDetails.service_name || serviceMap[String(rawService)] || rawService)
+                : (bookDetails.serviceText || serviceMap[String(rawService)] || rawService);
+
+            let duration = parseFloat(bookDetails.duration || 0) || 0;
+            let unitPrice = parseFloat(isRentoutSrc ? (bookDetails.unit_price || 0) : (bookDetails.price || 0)) || 0;
+            let minPrice = parseFloat(isRentoutSrc ? (bookDetails.min_price || 0) : (bookDetails.minprice || bookDetails.minPrice || 0)) || 0;
+            let vatPerc = parseFloat(bookDetails.vat || 0) || 0;
+            let subtotal = unitPrice * duration;
+            let vatAmt = subtotal * (vatPerc / 100);
+            let totalAmt = parseFloat(isRentoutSrc ? (bookDetails.total_amt || (subtotal + vatAmt)) : (bookDetails.total || (subtotal + vatAmt))) || 0;
+            let notes = isRentoutSrc ? (bookDetails.booking_notes || '') : (bookDetails.notes || '');
+
+            let fromDate = contract.service_start_date_time || bookingMeta.book_from_date || '';
+            let toDate = contract.service_end_date_time || bookingMeta.book_to_date || '';
+
+            let bookingRefDisplay = $('#txt_contract_modal_booking_ref_no').val() || bookingMeta.booking_no || bookingMeta.booking_ref || '';
+            let bookingDetails = {
+                singlePage: true,
+                modalTitle: 'Generate Contract' + (bookingRefDisplay ? ' — ' + bookingRefDisplay : ''),
+                modalSubtitle: 'Review booking details and complete vehicle checklist, terms & signatures',
+                submitButtonText: 'Generate Contract',
+                customerName: cust.customer_name || '',
+                customerCode: cust.customer_id || customer_code || '',
+                customerMeta: {
+                    cpr: cust.customer_cr_cpr || '',
+                    accountName: cust.account_name || '',
+                    nationality: cust.nationality || '',
+                    licenseNo: cust.license_no || '',
+                    licenseIssue: cust.license_issue_place || '',
+                    licenseExpiry: cust.license_expiry_date ? String(cust.license_expiry_date).substring(0, 10) : '',
+                    mobile: cust.customer_mobile || '',
+                    telephone: cust.phone_1 || cust.customer_telephone || '',
+                    email: cust.customer_email || '',
+                    attention: cust.customer_attn || '',
+                    address: cust.customer_addr || ''
+                },
+                companyName: bookingMeta.company_name || '-',
+                fromDate: fromDate,
+                toDate: toDate,
+                service: serviceText,
+                duration: duration,
+                rateType: rateTypeText,
+                unitPrice: unitPrice.toFixed(3),
+                minPrice: minPrice.toFixed(3),
+                vatPerc: vatPerc,
+                vatAmt: vatAmt.toFixed(3),
+                total: totalAmt.toFixed(3),
+                notes: notes
+            };
+
+            let vehicles = [{
+                id: veh.ids || vehicleid,
+                modelName: veh.model_names || '',
+                vehicleNumber: veh.vehicle_number || '',
+                chassisNumber: veh.chassis_number || '',
+                categoryName: veh.category_name || '',
+                vehicleColor: veh.vehicle_color || '',
+                vehicleYear: veh.vehicle_year || '',
+                insuranceExpiry: veh.next_insurance_date || '',
+                passingExpiry: veh.next_passing_date || '',
+                vehicleImages: veh.image_json || '[]',
+                booking: {
+                    price: unitPrice,
+                    vat: vatPerc
+                }
+            }];
+
+            window.dcBookingContext = {
+                bookingId: id,
+                bookingRefNo: $('#txt_contract_modal_booking_ref_no').val() || bookingMeta.booking_no || bookingMeta.booking_ref || '',
+                quotationNumber: contract.quotation_number || bookingMeta.quotation_number || '',
+                customerCode: bookingDetails.customerCode,
+                customerName: bookingDetails.customerName,
+                companyId: bookingMeta.company_id || '',
+                bookingDetails: {
+                    fromDate: fromDate,
+                    toDate: toDate,
+                    rateType: rawRateType,
+                    rateTypeText: rateTypeText,
+                    service: rawService,
+                    serviceText: serviceText,
+                    duration: String(duration),
+                    unitPrice: String(unitPrice),
+                    minPrice: String(minPrice),
+                    vatPerc: String(vatPerc),
+                    notes: notes
+                }
+            };
+
+            buildDirectContractWizard(bookingDetails, vehicles);
+            $('#directContractWizardModal').modal('show');
         }
     });
 }

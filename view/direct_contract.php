@@ -110,9 +110,9 @@ header("Pragma: no-cache");
     <style>
    
     html, body {
-         height: 100%;
-    overflow: hidden; /* ❌ disables page scroll */
-        }
+        min-height: 100%;
+        overflow-y: auto;
+    }
         
         .row {
             margin-left: 0;

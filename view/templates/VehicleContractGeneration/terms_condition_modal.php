@@ -1,4 +1,4 @@
-<div class="modal fade" id="termsAndConditionModal" tabindex="-1">
+<div class="modal fade" id="termsAndConditionModal" tabindex="-1" style="z-index: 10075 !important;">
   <div class="modal-dialog modal-xl">
     <div class="modal-content">
       

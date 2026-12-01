@@ -1,7 +1,7 @@
  <div class="card">
                 <div class="card-header border-bottom">
                   <div class="d-flex justify-content-between align-items-center mb-3">
-                        <h5 class="card-title mb-0">Contract Generation</h5>
+                        <h5 class="card-title mb-0">Reservation List</h5>
                 
                      <button type="button"
         class="btn btn-dark fw-semibold px-3 d-none"
@@ -58,6 +58,7 @@
                    id="filter_from_date"
                    name="filter_from_date"
                    type="date"
+                   value="<?= date('Y-01-01') ?>"
                    placeholder="dd-mm-yyyy">
             <label for="filter_from_date">From Date</label>
         </div>
@@ -68,6 +69,7 @@
                    id="filter_to_date"
                    name="filter_to_date"
                    type="date"
+                   value="<?= date('Y-12-31') ?>"
                    placeholder="dd-mm-yyyy">
             <label for="filter_to_date">To Date</label>
         </div>

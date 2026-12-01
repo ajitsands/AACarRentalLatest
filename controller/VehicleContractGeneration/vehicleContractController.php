@@ -478,12 +478,13 @@ class VehiclesContractController
 
                     // 1. Customer Details
                     $result_cust = $this->varPDOModelObj->selectexecuteQuery(
-                        "SELECT customer_id, customer_name, customer_mobile, customer_email, customer_addr, customer_attn 
-                         FROM customer_details 
-                         WHERE customer_id = :customer_code",
+                        "SELECT cd.*, ca.account_name
+                         FROM customer_details cd
+                         LEFT JOIN tbl_customer_accounts ca ON ca.ids = cd.customer_account_id
+                         WHERE cd.customer_id = :customer_code",
                         [':customer_code' => $this->customer_code]
                     );
-                    $customer = $result_cust->fetch(PDO::FETCH_ASSOC);
+                    $customer = $result_cust ? $result_cust->fetch(PDO::FETCH_ASSOC) : [];
                 
                     // 2. Vehicle Details
                     $result_vehicle = $this->varPDOModelObj->selectexecuteQuery(
@@ -560,12 +561,22 @@ class VehiclesContractController
                         $contract = $result_booking->fetch(PDO::FETCH_ASSOC);
                         $source = "booking";
                     }
+
+                    $result_booking_meta = $this->varPDOModelObj->selectexecuteQuery(
+                        "SELECT b.*, c.company_name
+                         FROM tbl_vehicle_bookings b
+                         LEFT JOIN tbl_company c ON c.ids = b.company_id
+                         WHERE b.ids = :booking_id",
+                        [':booking_id' => $this->bookingid]
+                    );
+                    $bookingMeta = $result_booking_meta ? ($result_booking_meta->fetch(PDO::FETCH_ASSOC) ?: []) : [];
                 
                     // 5. Final Response
                     $response = [
                         'customer' => $customer ?: [],
                         'vehicle'  => $vehicle ?: [],
                         'contract' => $contract ?: [],
+                        'booking'  => $bookingMeta,
                         'price_list' => $price_list,
                         'source'   => $source ?? 'none'
                     ];
@@ -1466,6 +1477,9 @@ class VehiclesContractController
                     $company_id = $data['company_id'] ?? ($_SESSION['company_id'] ?? 1);
                     $user_id = $this->user_id ?? ($_SESSION['user_id'] ?? 1);
                     $is_rentout = isset($data['is_rentout']) ? (int)$data['is_rentout'] : 0;
+                    $booking_id = !empty($data['booking_id']) ? (int)$data['booking_id'] : 0;
+                    $booking_ref_no = $data['booking_ref_no'] ?? '';
+                    $quotation_number = $data['quotation_number'] ?? '';
                     
                     $vehicles = $data['vehicles'] ?? [];
                     $booking_details = $data['booking_details'] ?? [];
@@ -1577,7 +1591,7 @@ class VehiclesContractController
                             'min_price' => $b_min_price,
                             'vat' => $b_vat_perc,
                             'total_amt' => number_format(($b_unit_price * (float)$duration) + (($b_unit_price * (float)$duration) * ((float)$b_vat_perc / 100)), 3, '.', ''),
-                            'qtn_ref_no' => '',
+                            'qtn_ref_no' => $quotation_number,
                             'booking_notes' => $b_notes,
                             'otp_details' => ''
                         ]);
@@ -1688,7 +1702,7 @@ class VehiclesContractController
                              customer_name, customer_details, quotation_number, vehicle_category_id, vehicle_model_id, vehicle_no, vechile_details, service_type, terms_condition, driver_ids, driver_details,
                              customer_driver_name, customer_driver_contact_number, customer_driver_attachments, log_json)
                             VALUES 
-                            (0, :company_id, :vehicle_id, :customer_code, 
+                            (:booking_ids, :company_id, :vehicle_id, :customer_code, 
                              :agreement_date, :rent_from, :rent_to,
                              :odo_out, :contract_details,
                              :accessories, :images,
@@ -1699,6 +1713,7 @@ class VehiclesContractController
                              :cust_driver_name, :cust_driver_contact, :cust_driver_attachments, :log_json)";
                              
                         $params = [
+                            ':booking_ids' => $booking_id,
                             ':company_id' => $company_id,
                             ':vehicle_id' => $vehicle_id,
                             ':customer_code' => $customer_code,
@@ -1723,7 +1738,7 @@ class VehiclesContractController
                             ':agreement_status' => ($is_rentout == 1) ? 'Rentout' : 'Generated',
                             ':customer_name' => $customer_name,
                             ':customer_details' => $customer_details_json,
-                            ':quotation_number' => '',
+                            ':quotation_number' => $quotation_number,
                             ':category_id' => !empty($vData['category_id']) ? $vData['category_id'] : 0,
                             ':model_id' => !empty($vData['model_id']) ? $vData['model_id'] : 0,
                             ':veh_no' => $vData['veh_no'] ?? '',
@@ -1746,6 +1761,14 @@ class VehiclesContractController
                         
                         if ($new_contract_id) {
                             $contract_ids[] = $new_contract_id;
+
+                            if ($booking_id > 0) {
+                                $newBookStatus = ($is_rentout == 1) ? 'Rentout' : 'Confirmed';
+                                $this->varPDOModelObj->executeQuery(
+                                    "UPDATE tbl_vehicle_bookings SET book_status = :book_status WHERE ids = :booking_id",
+                                    [':book_status' => $newBookStatus, ':booking_id' => $booking_id]
+                                );
+                            }
                             
                             // Update vehicle status to Rentout if requested
                             if ($is_rentout == 1) {
@@ -1783,9 +1806,11 @@ class VehiclesContractController
                                         INSERT INTO tbl_customer_ledger
                                         (customer_code, quotation_no, booking_no, trans_date, trans_type, payment_method, debit, credit, ref_no, description, user_id, company_id, created_at, booking_ids, contract_ids, agreement_no)
                                         VALUES
-                                        (:customer_code, '', '', :trans_date, :trans_type, 'N/A', :debit, 0, :ref_no, :description, :user_id, :company_id, :created_at, 0, :contract_ids, :agreement_no)
+                                        (:customer_code, :quotation_no, :booking_no, :trans_date, :trans_type, 'N/A', :debit, 0, :ref_no, :description, :user_id, :company_id, :created_at, :booking_ids, :contract_ids, :agreement_no)
                                     ", [
                                         ':customer_code' => $customer_code,
+                                        ':quotation_no'  => $quotation_number,
+                                        ':booking_no'    => $booking_ref_no,
                                         ':trans_date'    => date('Y-m-d'),
                                         ':trans_type'    => $transTypeStr,
                                         ':debit'         => $debit,
@@ -1794,6 +1819,7 @@ class VehiclesContractController
                                         ':user_id'       => $user_id,
                                         ':company_id'    => $company_id,
                                         ':created_at'    => date('Y-m-d H:i:s'),
+                                        ':booking_ids'   => $booking_id,
                                         ':contract_ids'  => $new_contract_id,
                                         ':agreement_no'  => $agreement_no
                                     ]);

@@ -78,6 +78,18 @@ function buildDirectContractWizard(bookingDetails, vehicles) {
     dcSelectedVehicles = vehicles;
     dcCanvases = {}; // Reset canvases
     dcUploadedImages = {}; // Reset uploaded images
+
+    const isSinglePage = (bookingDetails.singlePage !== false);
+    $('#dcWizard').toggleClass('dc-single-page', isSinglePage);
+    if ($('#dcModalTitle').length) {
+        $('#dcModalTitle').text(bookingDetails.modalTitle || 'Generate Direct Contract');
+    }
+    if ($('#dcModalSubtitle').length) {
+        $('#dcModalSubtitle').text(bookingDetails.modalSubtitle || 'Multiple Vehicles Supported');
+    }
+    if ($('#btn_save_rentout_dc_contract .ladda-label').length) {
+        $('#btn_save_rentout_dc_contract .ladda-label').text(bookingDetails.submitButtonText || 'Save Contract & Rentout');
+    }
     
     const headerContainer = $('#dcWizardHeader');
     const contentContainer = $('#dcWizardContent');
@@ -98,21 +110,23 @@ function buildDirectContractWizard(bookingDetails, vehicles) {
     const customerTpl = document.getElementById('dc-tpl-customer').innerHTML;
     contentContainer.append(customerTpl);
     
-    // Populate customer tab
+    // Populate customer tab (supports DirectContract DOM or bookingDetails.customerMeta)
+    const cm = bookingDetails.customerMeta || {};
     $('#dc_c_name').text(bookingDetails.customerName || '-');
     $('#dc_c_code').text(bookingDetails.customerCode || '-');
-    $('#dc_c_cpr').text($('#customercprcr').val() || '-');
-    const accText = $('#customerAccountId').val() ? ($('#customerAccountId option:selected').text() || '-') : '-';
-    $('#dc_c_account').text(accText);
-    $('#dc_c_nationality').text($('#customerNationality').val() || '-');
-    $('#dc_c_license_no').text($('#customerLicenseNo').val() || '-');
-    $('#dc_c_license_issue').text($('#customerLicenseIssuePlace').val() || '-');
-    $('#dc_c_license_exp').text($('#customerLicenseExpiry').val() ? formatMyDateOnly($('#customerLicenseExpiry').val()) : '-');
-    $('#dc_c_mobile').text($('#customerPhone').val() || '-');
-    $('#dc_c_telephone').text($('#customerTelephone').val() || '-');
-    $('#dc_c_email').text($('#customerEmail').val() || '-');
-    $('#dc_c_attention').text($('#customerAttention').val() || '-');
-    $('#dc_c_address').text($('#customerAddress').val() || '-');
+    $('#dc_c_cpr').text(cm.cpr || $('#customercprcr').val() || '-');
+    const accText = cm.accountName || ($('#customerAccountId').val() ? ($('#customerAccountId option:selected').text() || '-') : '-');
+    $('#dc_c_account').text(accText || '-');
+    $('#dc_c_nationality').text(cm.nationality || $('#customerNationality').val() || '-');
+    $('#dc_c_license_no').text(cm.licenseNo || $('#customerLicenseNo').val() || '-');
+    $('#dc_c_license_issue').text(cm.licenseIssue || $('#customerLicenseIssuePlace').val() || '-');
+    const rawLicExp = cm.licenseExpiry || $('#customerLicenseExpiry').val() || '';
+    $('#dc_c_license_exp').text(rawLicExp ? formatMyDateOnly(rawLicExp) : '-');
+    $('#dc_c_mobile').text(cm.mobile || $('#customerPhone').val() || '-');
+    $('#dc_c_telephone').text(cm.telephone || $('#customerTelephone').val() || '-');
+    $('#dc_c_email').text(cm.email || $('#customerEmail').val() || '-');
+    $('#dc_c_attention').text(cm.attention || $('#customerAttention').val() || '-');
+    $('#dc_c_address').text(cm.address || $('#customerAddress').val() || '-');
     
     // Force DD-MMM-YYYY format for the modal as requested
     let sysFormat = 'DD-MMM-YYYY';
@@ -148,7 +162,7 @@ function buildDirectContractWizard(bookingDetails, vehicles) {
     $('#dc_b_total').text(bookingDetails.total);
     const grandTotal = (parseFloat(bookingDetails.total) || 0) * Math.max(vehicles.length, 1);
     $('#dc_b_grand_total').text(grandTotal.toFixed(3));
-    const compText = $('#reservationCompanySelect').length ? ($('#reservationCompanySelect option:selected').text() || '-') : '-';
+    const compText = bookingDetails.companyName || ($('#reservationCompanySelect').length ? ($('#reservationCompanySelect option:selected').text() || '-') : '-');
     $('#dc_b_company').text(compText);
     $('#dc_b_notes').text(bookingDetails.notes || '-');
     $('#dc_b_vehicles').text(vehicles.length);
@@ -273,13 +287,15 @@ function buildDirectContractWizard(bookingDetails, vehicles) {
                 toDate: bookingDetails.toDate
             },
             success: function(res) {
-                const overlap = (res && Array.isArray(res.overlapping_bookings)) ? res.overlapping_bookings : [];
-                const future = (res && Array.isArray(res.future_bookings)) ? res.future_bookings : [];
+                const currentRef = (window.dcBookingContext && window.dcBookingContext.bookingRefNo) ? String(window.dcBookingContext.bookingRefNo).trim() : '';
+                const filterSelf = (arr) => currentRef ? arr.filter(b => String(b.booking_no || '').trim() !== currentRef) : arr;
+                const overlap = filterSelf((res && Array.isArray(res.overlapping_bookings)) ? res.overlapping_bookings : []);
+                const future = filterSelf((res && Array.isArray(res.future_bookings)) ? res.future_bookings : []);
                 if (overlap.length > 0 || future.length > 0) {
                     const esc = (s) => $('<div>').text(s || '').html();
                     const renderList = (arr, label, cls) => arr.length === 0 ? '' : (
                         `<div class="${cls} fw-semibold mb-1">${label}</div>` +
-                        arr.map(b => `<div class="ms-2">• <strong>${esc(b.booking_no || 'Booking')}</strong>${b.customer_name ? ' — ' + esc(b.customer_name) : ''} (${esc(b.book_from_date)} to ${esc(b.book_to_date)}) <span class="badge bg-label-warning">${esc(b.book_status)}</span></div>`).join('')
+                        arr.map(b => `<div class="ms-2">• <strong>${esc(b.booking_no || 'Booking')}</strong>${b.customer_name ? ' — ' + esc(b.customer_name) : ''} (${esc(formatMyDate(b.book_from_date))} to ${esc(formatMyDate(b.book_to_date))}) <span class="badge bg-label-warning">${esc(b.book_status)}</span></div>`).join('')
                     );
                     const html = `<div class="alert alert-warning py-1 px-2 mb-0" style="font-size: 11px;">` +
                         renderList(overlap, '⚠️ Overlapping Booking(s) in Contract Period:', 'text-danger') +
@@ -511,29 +527,36 @@ function buildDirectContractWizard(bookingDetails, vehicles) {
     $('#dc_btnClearHirer_wizard').on('click', () => clearCanvas('dc_hirerCanvas_wizard'));
     $('#dc_btnClearDelivery_wizard').on('click', () => clearCanvas('dc_deliveryCanvas_wizard'));
     
-    // Initialize Stepper
+    // Initialize Stepper (multi-step mode) or single-page mode
     const stepperEl = document.getElementById('dcWizard');
     if (dcWizardObj) {
         dcWizardObj.destroy();
+        dcWizardObj = null;
     }
-    dcWizardObj = new Stepper(stepperEl, {
-        linear: false,
-        animation: true
-    });
-    
-    // Fix image dimensions before init canvases
-    setTimeout(() => {
-        dcCanvases['dc_hirerCanvas_wizard'] = initScratchCanvas('dc_hirerCanvas_wizard');
-        dcCanvases['dc_deliveryCanvas_wizard'] = initScratchCanvas('dc_deliveryCanvas_wizard');
-        
-        // Auto-populate signature names
-        if ($('#dc_hirer_name_wizard').length) {
+    if (!isSinglePage) {
+        dcWizardObj = new Stepper(stepperEl, {
+            linear: false,
+            animation: true
+        });
+    }
+
+    const initWizardSignatures = () => {
+        if (!dcCanvases['dc_hirerCanvas_wizard']) {
+            dcCanvases['dc_hirerCanvas_wizard'] = initScratchCanvas('dc_hirerCanvas_wizard');
+        }
+        if (!dcCanvases['dc_deliveryCanvas_wizard']) {
+            dcCanvases['dc_deliveryCanvas_wizard'] = initScratchCanvas('dc_deliveryCanvas_wizard');
+        }
+        if ($('#dc_hirer_name_wizard').length && !$('#dc_hirer_name_wizard').val()) {
             $('#dc_hirer_name_wizard').val(bookingDetails.customerName || '');
         }
-        if ($('#dc_delivery_name_wizard').length && typeof SYSTEM_LOGGED_IN_USER !== 'undefined') {
+        if ($('#dc_delivery_name_wizard').length && !$('#dc_delivery_name_wizard').val() && typeof SYSTEM_LOGGED_IN_USER !== 'undefined') {
             $('#dc_delivery_name_wizard').val(SYSTEM_LOGGED_IN_USER);
         }
-    }, 500);
+    };
+
+    $('#directContractWizardModal').off('shown.bs.modal.dcSingle').on('shown.bs.modal.dcSingle', initWizardSignatures);
+    setTimeout(initWizardSignatures, 500);
 }
 
 function loadDcDefaultTerms() {
@@ -1036,12 +1059,26 @@ $(document).on('click', '.dc-cust-doc-item', function(e) {
 // --- End Customer Driver Documents Upload Logic ---
 
 function gatherDirectContractData() {
+    const ctx = window.dcBookingContext || null;
+    const bd = (ctx && ctx.bookingDetails) ? ctx.bookingDetails : null;
     let payload = {
         action: 'GenerateDirectContracts',
-        customer_code: $('#customer_code').val(),
-        customer_name: $('#customerName').val(),
-        company_id: $('#reservationCompanySelect').val(),
-        booking_details: {
+        customer_code: (ctx && ctx.customerCode !== undefined) ? ctx.customerCode : $('#customer_code').val(),
+        customer_name: (ctx && ctx.customerName !== undefined) ? ctx.customerName : $('#customerName').val(),
+        company_id: (ctx && ctx.companyId !== undefined) ? ctx.companyId : $('#reservationCompanySelect').val(),
+        booking_details: bd ? {
+            fromDate: bd.fromDate || '',
+            toDate: bd.toDate || '',
+            rateType: bd.rateType || 'day',
+            rateTypeText: bd.rateTypeText || 'Daily',
+            service: bd.service || '1',
+            serviceText: bd.serviceText || 'Rental Without Driver',
+            duration: bd.duration || '0',
+            unitPrice: bd.unitPrice || '0',
+            minPrice: bd.minPrice || '0',
+            vatPerc: bd.vatPerc || '0',
+            notes: bd.notes || ''
+        } : {
             fromDate: $('.from_datetime').val(),
             toDate: $('.to_datetime').val(),
             rateType: $('.rate_type').val(),
@@ -1063,6 +1100,11 @@ function gatherDirectContractData() {
         },
         vehicles: []
     };
+    if (ctx && ctx.bookingId) {
+        payload.booking_id = ctx.bookingId;
+        payload.booking_ref_no = ctx.bookingRefNo || '';
+        payload.quotation_number = ctx.quotationNumber || '';
+    }
     
     dcSelectedVehicles.forEach(v => {
         let vData = {
@@ -1130,7 +1172,7 @@ function submitDirectContracts(isRentout) {
                 const firstContract = (Array.isArray(res.contracts) && res.contracts.length > 0) ? res.contracts[0] : null;
                 const cId = (firstContract && firstContract.contract_id) ? firstContract.contract_id : ((Array.isArray(res.contract_ids) && res.contract_ids[0]) ? res.contract_ids[0] : '');
                 const agrNo = (firstContract && firstContract.agreement_no) ? firstContract.agreement_no : '';
-                const custCode = (firstContract && firstContract.customer_code) ? firstContract.customer_code : ($('#customer_code').val() || '');
+                const custCode = (firstContract && firstContract.customer_code) ? firstContract.customer_code : (payload.customer_code || $('#customer_code').val() || '');
 
                 if (cId && window.ReturnReceiptModal) {
                     const recOpts = {
@@ -1285,34 +1327,51 @@ $(document).on('click', '.btn-lookup-cust-driver', function () {
 function buildContractConditionRow(item = {}, idx = 1) {
     const esc = v => $('<div>').text(v || '').html();
     return `
-        <tr class="cond-config-row">
-            <td class="text-center fw-bold cond-row-idx">${idx}</td>
-            <td>
-                <input type="text" class="form-control form-control-sm cond-label-en" value="${esc(item.label_en)}" placeholder="e.g. Limit of KM Per Day">
-            </td>
-            <td>
-                <input type="text" class="form-control form-control-sm text-end cond-label-ar" dir="rtl" value="${esc(item.label_ar)}" placeholder="مثال: الحد الأقصى للكيلومترات في اليوم">
-            </td>
-            <td>
-                <input type="text" class="form-control form-control-sm cond-value" value="${esc(item.condition_value)}" placeholder="e.g. 100 KM or {EXTRA_DAY_RATE}">
-            </td>
-            <td class="text-center text-nowrap">
-                <button type="button" class="btn btn-xs btn-outline-secondary btn-cond-up" title="Move Up"><i class="ri-arrow-up-s-line"></i></button>
-                <button type="button" class="btn btn-xs btn-outline-secondary btn-cond-down" title="Move Down"><i class="ri-arrow-down-s-line"></i></button>
-                <button type="button" class="btn btn-xs btn-outline-danger btn-cond-del" title="Delete"><i class="ri-delete-bin-line"></i></button>
-            </td>
-        </tr>
+        <div class="card border shadow-none cond-config-row">
+            <div class="card-header py-1 px-3 bg-light d-flex justify-content-between align-items-center border-bottom">
+                <span class="badge bg-primary rounded-pill">Condition #<span class="cond-row-idx">${idx}</span></span>
+                <div class="btn-group btn-group-sm" role="group">
+                    <button type="button" class="btn btn-outline-secondary btn-cond-up" title="Move Up"><i class="ri-arrow-up-s-line"></i></button>
+                    <button type="button" class="btn btn-outline-secondary btn-cond-down" title="Move Down"><i class="ri-arrow-down-s-line"></i></button>
+                    <button type="button" class="btn btn-outline-danger btn-cond-del" title="Delete"><i class="ri-delete-bin-line"></i></button>
+                </div>
+            </div>
+            <div class="card-body p-3">
+                <div class="row g-2 align-items-start">
+                    <div class="col-md-5">
+                        <label class="form-label small text-muted mb-1">Condition (English)</label>
+                        <textarea rows="2" class="form-control form-control-sm cond-label-en" placeholder="e.g. Limit of KM Per Day">${esc(item.label_en)}</textarea>
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label small text-muted mb-1 d-block text-end">Condition (Arabic / عربي)</label>
+                        <textarea rows="2" class="form-control form-control-sm text-end cond-label-ar" dir="rtl" placeholder="مثال: الحد الأقصى للكيلومترات في اليوم">${esc(item.label_ar)}</textarea>
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small text-muted mb-1">Value / Rate</label>
+                        <input type="text" class="form-control form-control-sm cond-value" value="${esc(item.condition_value)}" placeholder="e.g. 100 KM">
+                        <button type="button" class="btn btn-link btn-xs p-0 mt-1 text-decoration-none btn-insert-extra-rate" title="Insert {EXTRA_DAY_RATE}">
+                            <i class="ri-add-circle-line"></i> {EXTRA_DAY_RATE}
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
     `;
 }
 
 function renumberConditionRows() {
-    $('#contractConditionsTbody .cond-config-row').each(function (i) {
+    const $rows = $('#contractConditionsTbody .cond-config-row');
+    $rows.each(function (i) {
         $(this).find('.cond-row-idx').text(i + 1);
     });
+    if ($('#condCountBadge').length) {
+        const count = $rows.length;
+        $('#condCountBadge').text(count + (count === 1 ? ' Condition' : ' Conditions'));
+    }
 }
 
 function loadContractConditionsForCompany(companyId) {
-    $('#contractConditionsTbody').html('<tr><td colspan="5" class="text-center text-muted py-3">Loading conditions...</td></tr>');
+    $('#contractConditionsTbody').html('<div class="card border-0 shadow-xs p-4 text-center text-muted">Loading conditions...</div>');
     $.ajax({
         url: '/VehicleContractGeneration',
         type: 'POST',
@@ -1329,19 +1388,29 @@ function loadContractConditionsForCompany(companyId) {
             } else {
                 $('#contractConditionsTbody').html(rows.map((r, i) => buildContractConditionRow(r, i + 1)).join(''));
             }
+            renumberConditionRows();
         },
         error: function () {
-            $('#contractConditionsTbody').html('<tr><td colspan="5" class="text-center text-danger py-3">Failed to load conditions.</td></tr>');
+            $('#contractConditionsTbody').html('<div class="card border-0 shadow-xs p-4 text-center text-danger">Failed to load conditions.</div>');
         }
     });
 }
 
 $(document).on('click', '.btn-open-contract-conditions', function () {
-    const $src = $('#reservationCompanySelect');
+    const $src = $('#reservationCompanySelect').length ? $('#reservationCompanySelect') : $('#companySelect');
     const $dst = $('#condCompanySelect');
     if ($src.length && $dst.length) {
-        $dst.html($src.html());
-        $dst.val($src.val());
+        $dst.empty();
+        $src.find('option').each(function () {
+            const val = $(this).val();
+            if (val && val !== 'all') {
+                $dst.append($(this).clone());
+            }
+        });
+        const preferred = (window.dcBookingContext && window.dcBookingContext.companyId) ? String(window.dcBookingContext.companyId) : ($src.val() !== 'all' ? $src.val() : '');
+        if (preferred && $dst.find(`option[value="${preferred}"]`).length) {
+            $dst.val(preferred);
+        }
     }
     const compId = $dst.val() || 1;
     $('#contractConditionsModal').modal('show');
@@ -1361,8 +1430,13 @@ $(document).on('click', '#btnAddContractConditionRow', function () {
     renumberConditionRows();
 });
 
+$(document).on('click', '.btn-insert-extra-rate', function () {
+    const $inp = $(this).closest('.cond-config-row').find('.cond-value');
+    $inp.val('{EXTRA_DAY_RATE}').trigger('focus');
+});
+
 $(document).on('click', '.btn-cond-del', function () {
-    $(this).closest('tr').remove();
+    $(this).closest('.cond-config-row').remove();
     if ($('#contractConditionsTbody .cond-config-row').length === 0) {
         $('#contractConditionsTbody').html(buildContractConditionRow({}, 1));
     }
@@ -1370,8 +1444,8 @@ $(document).on('click', '.btn-cond-del', function () {
 });
 
 $(document).on('click', '.btn-cond-up', function () {
-    const $row = $(this).closest('tr');
-    const $prev = $row.prev('tr.cond-config-row');
+    const $row = $(this).closest('.cond-config-row');
+    const $prev = $row.prev('.cond-config-row');
     if ($prev.length) {
         $row.insertBefore($prev);
         renumberConditionRows();
@@ -1379,8 +1453,8 @@ $(document).on('click', '.btn-cond-up', function () {
 });
 
 $(document).on('click', '.btn-cond-down', function () {
-    const $row = $(this).closest('tr');
-    const $next = $row.next('tr.cond-config-row');
+    const $row = $(this).closest('.cond-config-row');
+    const $next = $row.next('.cond-config-row');
     if ($next.length) {
         $row.insertAfter($next);
         renumberConditionRows();

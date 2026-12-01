@@ -34,7 +34,7 @@ class VehicleStatusController
         $this->createdDate = date('Y-m-d H:i:s');
         $this->vehicle_id = $_POST['vehicle_id']?? null;
         $fromDate = $_POST['fromDate'] ?? null;
-        if ($fromDate) {
+        if ($fromDate && $fromDate !== 'NA') {
             $fromDate = str_replace('T', ' ', $fromDate);
             // If it contains a slash or dash, format it
             if (strpos($fromDate, '/') !== false || (strpos($fromDate, '-') !== false && preg_match('/^\d{2}-\d{2}-\d{4}/', $fromDate))) {
@@ -43,11 +43,11 @@ class VehicleStatusController
                 $this->from = $fromDate;
             }
         } else {
-            $this->from = null;
+            $this->from = '1970-01-01 00:00:00';
         }
 
         $toDate = $_POST['toDate'] ?? null;
-        if ($toDate) {
+        if ($toDate && $toDate !== 'NA') {
             $toDate = str_replace('T', ' ', $toDate);
             if (strpos($toDate, '/') !== false || (strpos($toDate, '-') !== false && preg_match('/^\d{2}-\d{2}-\d{4}/', $toDate))) {
                 $this->to = date('Y-m-d H:i:s', strtotime(str_replace('/', '-', $toDate)));
@@ -55,7 +55,7 @@ class VehicleStatusController
                 $this->to = $toDate;
             }
         } else {
-            $this->to = null;
+            $this->to = '1970-01-01 00:00:00';
         }
         $this->bookingid = $_POST['bookingid']?? null;
         $this->bookingstatus = $_POST['bookingstatus']?? null;
@@ -398,8 +398,7 @@ LEFT JOIN (
     WHERE 
         v3.company_id = ?
         AND v3.model_id = ?
-        AND v3.vehicle_status = 'Available'
-        AND bc3.vehicle_id IS NULL
+        AND v3.vehicle_status IN ('Available', 'Parking')
 
     GROUP BY v3.model_names
 ) mc 
@@ -408,8 +407,7 @@ LEFT JOIN (
 WHERE 
     v.company_id = ?
     AND v.model_id = ?
-    AND v.vehicle_status = 'Available'
-    AND bc.vehicle_id IS NULL
+    AND v.vehicle_status IN ('Available', 'Parking')
 
 GROUP BY v.ids
 
@@ -559,8 +557,7 @@ LEFT JOIN (
 
     WHERE 
         v3.company_id = ?
-        AND v3.vehicle_status = 'Available'
-        AND bc3.vehicle_id IS NULL
+        AND v3.vehicle_status IN ('Available', 'Parking')
 
     GROUP BY v3.model_names
 ) mc 
@@ -568,8 +565,7 @@ LEFT JOIN (
 
 WHERE 
     v.company_id = ?
-    AND v.vehicle_status = 'Available'
-    AND bc.vehicle_id IS NULL
+    AND v.vehicle_status IN ('Available', 'Parking')
 
 GROUP BY v.ids
 
@@ -655,9 +651,8 @@ IFNULL(MAX(CASE
 
             WHERE 
                 v2.company_id = ?
-                AND v2.vehicle_number = ?
-                AND v2.vehicle_status = 'Available'
-                AND bc2.vehicle_id IS NULL
+                AND v2.vehicle_number LIKE CONCAT('%', ?, '%')
+                AND v2.vehicle_status IN ('Available', 'Parking')
 
             GROUP BY v2.model_names
         ) t
@@ -696,9 +691,8 @@ LEFT JOIN tbl_vehicle_bookings b
 
 WHERE 
     v.company_id = ?
-    AND v.vehicle_status = 'Available'
-    AND v.vehicle_number = ?
-    AND bc.vehicle_id IS NULL
+    AND v.vehicle_status IN ('Available', 'Parking')
+    AND v.vehicle_number LIKE CONCAT('%', ?, '%')
 
 GROUP BY v.ids
 
@@ -1001,13 +995,44 @@ $this->params[9] = [
                             <span class="badge rounded-pill <?=$this->getStatusClass($item['vehicle_status'])?> shadow-sm position-absolute top-0 start-0 m-2" style="font-size: 0.65rem; <?= VehicleStatusHelper::getBadgeStyle($item['vehicle_status']) ?>">
                                 <?=$item['vehicle_status']?>
                             </span>
-                            <?php $vehBookings = $bookingsByVehicle[$item['ids']] ?? []; ?>
-                            <?php if (!empty($vehBookings)): ?>
+                            <?php
+                            $vehBookings = $bookingsByVehicle[$item['ids']] ?? [];
+                            $vehOverlaps = isset($overlapsByVehicle) ? ($overlapsByVehicle[$item['ids']] ?? []) : [];
+                            $dueAlerts = [];
+                            if (isset($reqToTs) && $reqToTs !== null) {
+                                $checkDue = function($rawDt, $label) use ($reqToTs) {
+                                    if (empty($rawDt) || strpos($rawDt, '0000-00-00') !== false) return null;
+                                    $ts = strtotime($rawDt);
+                                    if ($ts !== false && $ts <= $reqToTs) {
+                                        return $label . ': ' . date('d/m/Y', $ts);
+                                    }
+                                    return null;
+                                };
+                                if ($a = $checkDue($item['next_insurance_date'] ?? '', 'Ins')) $dueAlerts[] = $a;
+                                if ($a = $checkDue($item['next_passing_date'] ?? '', 'Pass')) $dueAlerts[] = $a;
+                                if ($a = $checkDue($item['next_maintenance_date'] ?? '', 'Maint')) $dueAlerts[] = $a;
+                            }
+                            ?>
+                            <?php if (!empty($vehOverlaps)): ?>
+                                <span class="badge rounded-pill bg-danger text-white shadow-sm position-absolute bottom-0 start-0 m-2 booking-banner"
+                                      data-bookings='<?= htmlspecialchars(json_encode($vehOverlaps), ENT_QUOTES, "UTF-8") ?>'
+                                      style="font-size: 0.65rem; cursor: pointer;"
+                                      title="Overlaps selected period! Click to view reservation(s)">
+                                    <i class="ri-error-warning-line me-1"></i>Overlaps Period (<?= count($vehOverlaps) ?>)
+                                </span>
+                            <?php elseif (!empty($vehBookings)): ?>
                                 <span class="badge rounded-pill bg-warning text-dark shadow-sm position-absolute bottom-0 start-0 m-2 booking-banner"
                                       data-bookings='<?= htmlspecialchars(json_encode($vehBookings), ENT_QUOTES, "UTF-8") ?>'
                                       style="font-size: 0.65rem; cursor: pointer;"
                                       title="Click to view upcoming/active bookings">
                                     <i class="ri-calendar-event-line me-1"></i>Booked (<?= count($vehBookings) ?>)
+                                </span>
+                            <?php endif; ?>
+                            <?php if (!empty($dueAlerts)): ?>
+                                <span class="badge bg-label-danger border border-danger shadow-sm position-absolute top-0 end-0 m-2"
+                                      style="font-size: 0.6rem; max-width: 115px; white-space: normal; text-align: right;"
+                                      title="<?= htmlspecialchars(implode(' | ', $dueAlerts)) ?>">
+                                    <i class="ri-alarm-warning-line me-1"></i><?= htmlspecialchars(implode(' · ', $dueAlerts)) ?>
                                 </span>
                             <?php endif; ?>
                         </div>
@@ -1099,7 +1124,7 @@ $this->params[9] = [
                 if (!empty($this->vehicleNumber) && $this->vehicleNumber != 'NA') {
                     $this->ReturnData = $this->varPDOModelObj->ListFromTable($var[9], $this->params[9]);
                 } else {
-                    if (empty($this->modelId) || $this->modelId == 'All') {
+                    if (empty($this->modelId) || $this->modelId == 'All' || $this->modelId == '0') {
                         $this->ReturnData = $this->varPDOModelObj->ListFromTable($var[8], $this->params[8]);
                     } else {
                         $this->ReturnData = $this->varPDOModelObj->ListFromTable($var[7], $this->params[7]);
@@ -1109,17 +1134,33 @@ $this->params[9] = [
                 $resultvehicle = json_decode($this->ReturnData, true);
 
 
-            if (!isset($resultvehicle['data']) || !is_array($resultvehicle['data'])) {
+            if (!isset($resultvehicle['data']) || !is_array($resultvehicle['data']) || count($resultvehicle['data']) === 0) {
+                $emptyMsg = (!empty($this->modelId) && $this->modelId !== 'All' && $this->modelId !== '0')
+                    ? 'No Available or Parking vehicles found for the selected model.'
+                    : 'No Available or Parking vehicles found for the selected company.';
                 echo json_encode([
-                    'status' => false,
-                    'message' => 'No data found',
-                    'html' => '',
+                    'status' => true,
+                    'message' => $emptyMsg,
+                    'html' => '<div class="col-12"><div class="alert alert-warning text-center py-3 mb-0"><i class="ri-information-line me-1"></i>' . htmlspecialchars($emptyMsg) . '</div></div>',
                     'summary' => null
                 ]);
                 exit;
             }
               $html = '';
+              $parseReqDt = function($raw) {
+                  $s = trim((string)$raw);
+                  if ($s === '' || $s === 'NA') return null;
+                  if (preg_match('/^(\d{2})-(\d{2})-(\d{4})(?:\s+(\d{2}):(\d{2}))?/', $s, $m)) {
+                      return strtotime("{$m[3]}-{$m[2]}-{$m[1]} " . ($m[4] ?? '00') . ":" . ($m[5] ?? '00') . ":00");
+                  }
+                  $ts = strtotime($s);
+                  return $ts !== false ? $ts : null;
+              };
+              $reqFromTs = $parseReqDt($_POST['fromDate'] ?? '');
+              $reqToTs   = $parseReqDt($_POST['toDate'] ?? '');
+
               $bookingsByVehicle = [];
+              $overlapsByVehicle = [];
               $vehicleIds = array_values(array_unique(array_filter(array_column($resultvehicle['data'], 'ids'))));
               if (!empty($vehicleIds)) {
                   $placeholders = implode(',', array_fill(0, count($vehicleIds), '?'));
@@ -1133,13 +1174,21 @@ $this->params[9] = [
                   if (!empty($bRes['status']) && !empty($bRes['data'])) {
                       foreach ($bRes['data'] as $bRow) {
                           $vid = $bRow['vehicle_id'];
-                          $bookingsByVehicle[$vid][] = [
+                          $bItem = [
                               'booking_no' => $bRow['booking_no'] ?? '',
                               'customer_name' => $bRow['customer_name'] ?? '',
                               'from' => $bRow['book_from_date'] ?? '',
                               'to' => $bRow['book_to_date'] ?? '',
                               'status' => $bRow['book_status'] ?? ''
                           ];
+                          $bookingsByVehicle[$vid][] = $bItem;
+                          if ($reqFromTs !== null && $reqToTs !== null) {
+                              $bFromTs = strtotime($bRow['book_from_date'] ?? '');
+                              $bToTs   = strtotime($bRow['book_to_date'] ?? '');
+                              if ($bFromTs !== false && $bToTs !== false && $bFromTs < $reqToTs && $bToTs > $reqFromTs) {
+                                  $overlapsByVehicle[$vid][] = $bItem;
+                              }
+                          }
                       }
                   }
               }
@@ -1183,13 +1232,44 @@ $this->params[9] = [
                             <span class="badge rounded-pill <?=$this->getStatusClass($item['vehicle_status'])?> shadow-sm position-absolute top-0 start-0 m-2" style="font-size: 0.65rem; <?= VehicleStatusHelper::getBadgeStyle($item['vehicle_status']) ?>">
                                 <?=$item['vehicle_status']?>
                             </span>
-                            <?php $vehBookings = $bookingsByVehicle[$item['ids']] ?? []; ?>
-                            <?php if (!empty($vehBookings)): ?>
+                            <?php
+                            $vehBookings = $bookingsByVehicle[$item['ids']] ?? [];
+                            $vehOverlaps = isset($overlapsByVehicle) ? ($overlapsByVehicle[$item['ids']] ?? []) : [];
+                            $dueAlerts = [];
+                            if (isset($reqToTs) && $reqToTs !== null) {
+                                $checkDue = function($rawDt, $label) use ($reqToTs) {
+                                    if (empty($rawDt) || strpos($rawDt, '0000-00-00') !== false) return null;
+                                    $ts = strtotime($rawDt);
+                                    if ($ts !== false && $ts <= $reqToTs) {
+                                        return $label . ': ' . date('d/m/Y', $ts);
+                                    }
+                                    return null;
+                                };
+                                if ($a = $checkDue($item['next_insurance_date'] ?? '', 'Ins')) $dueAlerts[] = $a;
+                                if ($a = $checkDue($item['next_passing_date'] ?? '', 'Pass')) $dueAlerts[] = $a;
+                                if ($a = $checkDue($item['next_maintenance_date'] ?? '', 'Maint')) $dueAlerts[] = $a;
+                            }
+                            ?>
+                            <?php if (!empty($vehOverlaps)): ?>
+                                <span class="badge rounded-pill bg-danger text-white shadow-sm position-absolute bottom-0 start-0 m-2 booking-banner"
+                                      data-bookings='<?= htmlspecialchars(json_encode($vehOverlaps), ENT_QUOTES, "UTF-8") ?>'
+                                      style="font-size: 0.65rem; cursor: pointer;"
+                                      title="Overlaps selected period! Click to view reservation(s)">
+                                    <i class="ri-error-warning-line me-1"></i>Overlaps Period (<?= count($vehOverlaps) ?>)
+                                </span>
+                            <?php elseif (!empty($vehBookings)): ?>
                                 <span class="badge rounded-pill bg-warning text-dark shadow-sm position-absolute bottom-0 start-0 m-2 booking-banner"
                                       data-bookings='<?= htmlspecialchars(json_encode($vehBookings), ENT_QUOTES, "UTF-8") ?>'
                                       style="font-size: 0.65rem; cursor: pointer;"
                                       title="Click to view upcoming/active bookings">
                                     <i class="ri-calendar-event-line me-1"></i>Booked (<?= count($vehBookings) ?>)
+                                </span>
+                            <?php endif; ?>
+                            <?php if (!empty($dueAlerts)): ?>
+                                <span class="badge bg-label-danger border border-danger shadow-sm position-absolute top-0 end-0 m-2"
+                                      style="font-size: 0.6rem; max-width: 115px; white-space: normal; text-align: right;"
+                                      title="<?= htmlspecialchars(implode(' | ', $dueAlerts)) ?>">
+                                    <i class="ri-alarm-warning-line me-1"></i><?= htmlspecialchars(implode(' · ', $dueAlerts)) ?>
                                 </span>
                             <?php endif; ?>
                         </div>
