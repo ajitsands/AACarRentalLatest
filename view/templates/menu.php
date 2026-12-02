@@ -432,12 +432,14 @@
           </a>
         </li>
 
+        <?php /* Hidden from menu
         <!-- Dashboard (Icon-only right-aligned action) -->
         <li class="menu-item <?php if (($decrypt[0] ?? '') == '1' || $menuRoute === 'Dashboard') { echo 'active'; } ?>" data-permission="dashboard_access" title="Dashboard" data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-trigger="hover" onclick="if (window.bootstrap && bootstrap.Tooltip) { var t = bootstrap.Tooltip.getInstance(this); if (t) t.hide(); } this.blur();">
           <a href="/Dashboard?val=<?php echo $this->encryption->encrypt('1,1-1'); ?>" class="menu-link px-3" aria-label="Dashboard" onclick="this.blur();">
             <i class="menu-icon icon-base ri ri-home-smile-line me-0" style="font-size: 1.45rem;"></i>
           </a>
         </li>
+        */ ?>
 
         <!-- Business Rules (Icon-only right-aligned action) -->
         <li class="menu-item <?php if ($menuRoute === 'OverdueRules' || $menuSubCode == '3-12') { echo 'active'; } ?>" title="Business Rules" data-bs-toggle="tooltip" data-bs-placement="bottom" data-bs-trigger="hover" onclick="if (window.bootstrap && bootstrap.Tooltip) { var t = bootstrap.Tooltip.getInstance(this); if (t) t.hide(); } this.blur();">
