@@ -11,7 +11,7 @@ class LoginController
 	    $this->varPDOModelObj = new CommonPDOModel();
 	    $this->SQLHelperObject = new SQLHelperClass();
 	    
-	    $this->key = $_ENV['ENCRIPTION_KEY'];
+	    $this->key = (string)($_ENV['ENCRIPTION_KEY'] ?? $_SERVER['ENCRIPTION_KEY'] ?? '');
 	   
         $this->encryption = new EncryptionHelper($this->key);
        
@@ -70,7 +70,9 @@ class LoginController
 			            require_once ROOT_PATH . '/model/common/PermissionHelper.php';
 			            PermissionHelper::loadUserPermissionsIntoSession($user['user_id'], $user['user_role_id'] ?? 2, $user['user_role_name'] ?? '');
 			           
-			            $this->JWT = new JWTClass($_ENV['JWTKEY'], $_ENV['MAINSERVER'], $userName); 
+			            $jwtKey = (string)($_ENV['JWTKEY'] ?? $_SERVER['JWTKEY'] ?? 'aa_carrental_jwt_secret_key');
+			            $mainServer = (string)($_ENV['MAINSERVER'] ?? $_SERVER['MAINSERVER'] ?? ($_SERVER['HTTP_HOST'] ?? 'localhost'));
+			            $this->JWT = new JWTClass($jwtKey, $mainServer, $userName); 
         			    $JWToken = $this->JWT->CreateJWToken($companyId, $userName, $user['user_id'], $passWord, 'Active', (60 * 60 * 24 * 7)); // Token for 7 Days
         			     $sql_company = "SELECT ids,company_code,company_name,company_logo FROM tbl_company WHERE ids = ? ";
 			     $res_company = json_decode($this->varPDOModelObj->ListFromTable($sql_company, [$companyId]), true);

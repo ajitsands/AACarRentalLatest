@@ -90,15 +90,18 @@ if (!empty($_SERVER['HTTP_HOST'])) {
     // Auto-switch DB credentials between localhost and live server
     $isLocalHost = ($reqHostLow === 'localhost' || $reqHostLow === '127.0.0.1');
     if (!$isLocalHost) {
+        ini_set('display_errors', '0');
+        ini_set('display_startup_errors', '0');
         $srvDbHost = $_ENV['SERVER_DB_HOST'] ?? 'localhost';
-        $srvDbName = $_ENV['SERVER_DB_NAME'] ?? 'aa_carrental_db';
-        $srvDbUser = $_ENV['SERVER_DB_USER'] ?? 'aa_carrental_user';
+        $srvDbName = $_ENV['SERVER_DB_NAME'] ?? 'erpaacarrental35_aacar_db';
+        $srvDbUser = $_ENV['SERVER_DB_USER'] ?? 'erpaacarrental35_aacar_user';
         $srvDbPass = $_ENV['SERVER_DB_PASS'] ?? 'S@nds1@b';
         foreach ([
             'DB_HOST' => $srvDbHost,
             'DB_NAME' => $srvDbName,
             'DB_USER' => $srvDbUser,
             'DB_PASS' => $srvDbPass,
+            'MAINSERVER' => $_ENV['MAINSERVER'] ?? ($reqScheme . '://' . $reqHost),
             'APP_ENV' => 'production',
             'APP_DEBUG' => 'false',
         ] as $k => $v) {
