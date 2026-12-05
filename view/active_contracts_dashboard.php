@@ -1650,7 +1650,10 @@ foreach ($allowedCompanies as $compItem) {
                         if (mi >= 0 && mi < 12) dtDisp = `${dp[2]}-${ms[mi]}-${dp[0]}`;
                     }
                     const desc = r.description || r.remarks || r.notes || '-';
+                    const isDeposit = /Deposit Collected/i.test(String(desc));
+                    const depAmt = parseFloat(r.cashmemo_amount || 0);
                     const mBadge = (r.payment_method && r.payment_method !== 'N/A') ? ` <span class="badge bg-label-info">${escapeHtml(r.payment_method)}</span>` : '';
+                    const depBadge = isDeposit ? ' <span class="badge bg-label-warning">Deposit (Non-Balance)</span>' : '';
                     let recNo = '';
                     const cmMatch = String(r.trans_type || '').match(/[A-Z0-9]+\/\d{4}\/CM\/\d+/i)
                         || String(r.ref_no || '').match(/[A-Z0-9]+\/\d{4}\/CM\/\d+/i)
@@ -1665,14 +1668,17 @@ foreach ($allowedCompanies as $compItem) {
                     const printIconHtml = recNo
                         ? ` <button type="button" class="btn btn-xs btn-outline-success py-0 px-1 qv-print-receipt" data-receipt="${escapeHtml(recNo)}" title="Print Receipt ${escapeHtml(recNo)}"><i class="ri-printer-line"></i></button>`
                         : '';
+                    const creditCellHtml = cred > 0
+                        ? cred.toFixed(3)
+                        : (isDeposit && depAmt > 0 ? `<span class="text-warning">${depAmt.toFixed(3)}</span><br><small class="text-muted">Deposit (Held)</small>` : '-');
                     return `
                         <tr>
                             <td>${i + 1}</td>
                             <td class="text-nowrap">${escapeHtml(dtDisp)}</td>
-                            <td class="text-nowrap"><span class="badge bg-label-primary">${escapeHtml(r.trans_type || '-')}</span>${mBadge}${printIconHtml}</td>
+                            <td class="text-nowrap"><span class="badge bg-label-primary">${escapeHtml(r.trans_type || '-')}</span>${depBadge}${mBadge}${printIconHtml}</td>
                             <td>${escapeHtml(desc)}</td>
                             <td class="text-end">${deb > 0 ? deb.toFixed(3) : '-'}</td>
-                            <td class="text-end text-success">${cred > 0 ? cred.toFixed(3) : '-'}</td>
+                            <td class="text-end text-success">${creditCellHtml}</td>
                             <td class="text-end fw-semibold">${run.toFixed(3)}</td>
                         </tr>
                     `;
