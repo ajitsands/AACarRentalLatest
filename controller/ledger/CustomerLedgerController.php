@@ -591,12 +591,10 @@ class CustomerLedgerController
 
             $sql = "SELECT l.*,
                            COALESCE(NULLIF(l.agreement_no, ''), vc.agreement_no, '') AS agreement_no,
-                           COALESCE(cm.after_discount_amount, cm.grand_total, 0) AS cashmemo_amount,
                            b.bank_name, b.account_no,
                            cb.bank_name as company_bank_name, cb.account_no as company_account_no
                     FROM tbl_customer_ledger l 
                     LEFT JOIN tbl_vehicle_rentout_contracts vc ON vc.ids = l.contract_ids
-                    LEFT JOIN cashmemo cm ON cm.cashmemo_no = l.trans_type
                     LEFT JOIN tbl_banks b ON l.bank_id = b.ids 
                     LEFT JOIN tbl_banks cb ON l.company_bank_id = cb.ids 
                     WHERE ($whereCust) $whereComp
@@ -606,12 +604,20 @@ class CustomerLedgerController
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
             $cmSet = [];
+            $cmAmountMap = [];
             try {
-                $stmtCm = $pdo->prepare("SELECT cashmemo_no FROM cashmemo WHERE customer_code = ?");
+                $stmtCm = $pdo->prepare("SELECT cashmemo_no, COALESCE(after_discount_amount, grand_total, 0) AS amt FROM cashmemo WHERE customer_code = ?");
                 $stmtCm->execute([$customer_code]);
-                $cmSet = array_flip($stmtCm->fetchAll(PDO::FETCH_COLUMN));
+                while ($cmRow = $stmtCm->fetch(PDO::FETCH_ASSOC)) {
+                    $cmNo = trim((string)($cmRow['cashmemo_no'] ?? ''));
+                    if ($cmNo !== '') {
+                        $cmSet[$cmNo] = true;
+                        $cmAmountMap[$cmNo] = (float)($cmRow['amt'] ?? 0);
+                    }
+                }
             } catch (Throwable $e) {
                 $cmSet = [];
+                $cmAmountMap = [];
             }
 
             $balance = 0;
@@ -619,7 +625,9 @@ class CustomerLedgerController
                 $balance += ((float)$row['debit'] - (float)$row['credit']);
                 $row['running_balance'] = $balance;
                 $ref = trim((string)($row['ref_no'] ?? ''));
+                $tt = trim((string)($row['trans_type'] ?? ''));
                 $row['matched_cashmemo_no'] = ($ref !== '' && isset($cmSet[$ref])) ? $ref : '';
+                $row['cashmemo_amount'] = $cmAmountMap[$tt] ?? ($cmAmountMap[$ref] ?? 0);
             }
 
             echo json_encode(['status' => true, 'data' => $rows]);
@@ -640,12 +648,10 @@ class CustomerLedgerController
             $pdo = $this->varPDOModelObj->varDBPDO;
             $sql = "SELECT l.*,
                            COALESCE(NULLIF(l.agreement_no, ''), vc.agreement_no, '') AS agreement_no,
-                           COALESCE(cm.after_discount_amount, cm.grand_total, 0) AS cashmemo_amount,
                            b.bank_name, b.account_no,
                            cb.bank_name as company_bank_name, cb.account_no as company_account_no
                     FROM tbl_customer_ledger l 
                     LEFT JOIN tbl_vehicle_rentout_contracts vc ON vc.ids = l.contract_ids
-                    LEFT JOIN cashmemo cm ON cm.cashmemo_no = l.trans_type
                     LEFT JOIN tbl_banks b ON l.bank_id = b.ids 
                     LEFT JOIN tbl_banks cb ON l.company_bank_id = cb.ids 
                     WHERE l.contract_ids = ? 
@@ -655,12 +661,20 @@ class CustomerLedgerController
             $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
             $cmSet = [];
+            $cmAmountMap = [];
             try {
-                $stmtCm = $pdo->prepare("SELECT cashmemo_no FROM cashmemo WHERE contract_ids = ?");
+                $stmtCm = $pdo->prepare("SELECT cashmemo_no, COALESCE(after_discount_amount, grand_total, 0) AS amt FROM cashmemo WHERE contract_ids = ?");
                 $stmtCm->execute([$contract_id]);
-                $cmSet = array_flip($stmtCm->fetchAll(PDO::FETCH_COLUMN));
+                while ($cmRow = $stmtCm->fetch(PDO::FETCH_ASSOC)) {
+                    $cmNo = trim((string)($cmRow['cashmemo_no'] ?? ''));
+                    if ($cmNo !== '') {
+                        $cmSet[$cmNo] = true;
+                        $cmAmountMap[$cmNo] = (float)($cmRow['amt'] ?? 0);
+                    }
+                }
             } catch (Throwable $e) {
                 $cmSet = [];
+                $cmAmountMap = [];
             }
 
             $balance = 0;
@@ -668,7 +682,9 @@ class CustomerLedgerController
                 $balance += ((float)$row['debit'] - (float)$row['credit']);
                 $row['running_balance'] = $balance;
                 $ref = trim((string)($row['ref_no'] ?? ''));
+                $tt = trim((string)($row['trans_type'] ?? ''));
                 $row['matched_cashmemo_no'] = ($ref !== '' && isset($cmSet[$ref])) ? $ref : '';
+                $row['cashmemo_amount'] = $cmAmountMap[$tt] ?? ($cmAmountMap[$ref] ?? 0);
             }
 
             echo json_encode(['status' => true, 'data' => $rows]);

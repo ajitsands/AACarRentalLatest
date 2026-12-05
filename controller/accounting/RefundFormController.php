@@ -403,15 +403,26 @@ if ($action == 'get_agreement_summary') {
     $ledger = $stmt2->fetch(PDO::FETCH_ASSOC);
 
     $stmtRows = $pdo->prepare("
-        SELECT l.trans_date, l.trans_type, l.payment_method, l.debit, l.credit, l.ref_no, l.description,
-               COALESCE(cm.after_discount_amount, cm.grand_total, 0) AS cashmemo_amount
+        SELECT l.trans_date, l.trans_type, l.payment_method, l.debit, l.credit, l.ref_no, l.description
         FROM tbl_customer_ledger l
-        LEFT JOIN cashmemo cm ON cm.cashmemo_no = l.trans_type
         WHERE l.booking_no = ? OR l.agreement_no = ? OR l.ref_no = ?
         ORDER BY l.trans_date ASC, l.ids ASC
     ");
     $stmtRows->execute([$agreement_no, $agreement_no, $agreement_no]);
     $ledger_rows = $stmtRows->fetchAll(PDO::FETCH_ASSOC);
+
+    $depAmtMap = [];
+    foreach ($depositRows as $dRow) {
+        $cmNo = trim((string)($dRow['cashmemo_no'] ?? ''));
+        if ($cmNo !== '') {
+            $depAmtMap[$cmNo] = (float)($dRow['after_discount_amount'] ?? 0);
+        }
+    }
+    foreach ($ledger_rows as &$lRow) {
+        $tt = trim((string)($lRow['trans_type'] ?? ''));
+        $lRow['cashmemo_amount'] = $depAmtMap[$tt] ?? 0;
+    }
+    unset($lRow);
 
     echo json_encode(['status' => true, 'data' => [
         'contract' => $contract,
