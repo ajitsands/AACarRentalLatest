@@ -378,9 +378,9 @@ if ($action == 'get_agreement_summary') {
         $stmtDep = $pdo->prepare("
             SELECT cashmemo_no, cashmemo_date, cashmemo_payment_type, after_discount_amount, cashmemo_notes
             FROM cashmemo
-            WHERE contract_id = ? AND status != 'Cancelled'
-              AND (cashmemo_notes LIKE '%DEPOSIT%' OR items_json LIKE '%DEPOSIT%')
-            ORDER BY cashmemo_date ASC, ids ASC
+            WHERE contract_ids = ? AND COALESCE(draft, 'No') != 'Yes'
+              AND (UPPER(COALESCE(cashmemo_notes, '')) LIKE '%DEPOSIT%' OR UPPER(COALESCE(items, '')) LIKE '%DEPOSIT%')
+            ORDER BY cashmemo_date ASC, id ASC
         ");
         $stmtDep->execute([$contractId]);
         $depositRows = $stmtDep->fetchAll(PDO::FETCH_ASSOC);
