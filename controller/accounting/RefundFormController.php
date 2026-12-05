@@ -358,7 +358,7 @@ if ($action == 'get_agreement_summary') {
     $db = new ClassDatabaseConnection();
     $pdo = $db->pdo;
 
-    $stmt = $pdo->prepare("SELECT ids, service_start_date_time, return_date, km_used, vechile_details, vehicle_no, contract_details FROM tbl_vehicle_rentout_contracts WHERE agreement_no = ?");
+    $stmt = $pdo->prepare("SELECT ids, service_start_date_time, return_date, km_used, vechile_details, vehicle_no, contract_details_json FROM tbl_vehicle_rentout_contracts WHERE agreement_no = ?");
     $stmt->execute([$agreement_no]);
     $contract = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -367,7 +367,7 @@ if ($action == 'get_agreement_summary') {
     if ($contract) {
         $contractId = (int)($contract['ids'] ?? 0);
         $contract['vechile_details'] = json_decode($contract['vechile_details'], true);
-        $cDet = json_decode($contract['contract_details'] ?? '{}', true);
+        $cDet = json_decode($contract['contract_details_json'] ?? '{}', true);
         if (is_array($cDet) && !empty($cDet['refundable_deposit'])) {
             $depositTotal += (float)$cDet['refundable_deposit'];
         }
@@ -397,18 +397,18 @@ if ($action == 'get_agreement_summary') {
             SUM(CASE WHEN trans_type LIKE '%Violation%' THEN debit ELSE 0 END) as traffic_fine,
             SUM(CASE WHEN trans_type NOT LIKE '%Damage%' AND trans_type NOT LIKE '%Violation%' AND trans_type NOT LIKE 'Rental%' AND trans_type NOT LIKE 'VAT%' THEN debit ELSE 0 END) as other_charges
         FROM tbl_customer_ledger
-        WHERE booking_no = ? OR agreement_no = ? OR ref_no = ?
+        WHERE contract_ids = ? OR booking_no = ? OR agreement_no = ? OR ref_no = ?
     ");
-    $stmt2->execute([$agreement_no, $agreement_no, $agreement_no]);
+    $stmt2->execute([$contractId, $agreement_no, $agreement_no, $agreement_no]);
     $ledger = $stmt2->fetch(PDO::FETCH_ASSOC);
 
     $stmtRows = $pdo->prepare("
         SELECT l.trans_date, l.trans_type, l.payment_method, l.debit, l.credit, l.ref_no, l.description
         FROM tbl_customer_ledger l
-        WHERE l.booking_no = ? OR l.agreement_no = ? OR l.ref_no = ?
+        WHERE l.contract_ids = ? OR l.booking_no = ? OR l.agreement_no = ? OR l.ref_no = ?
         ORDER BY l.trans_date ASC, l.ids ASC
     ");
-    $stmtRows->execute([$agreement_no, $agreement_no, $agreement_no]);
+    $stmtRows->execute([$contractId, $agreement_no, $agreement_no, $agreement_no]);
     $ledger_rows = $stmtRows->fetchAll(PDO::FETCH_ASSOC);
 
     $depAmtMap = [];
