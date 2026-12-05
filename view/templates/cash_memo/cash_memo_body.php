@@ -233,7 +233,6 @@ $isSingleCompany = isset($companies) && count($companies) === 1;
                                     <option value="OVERDUE CHARGES">OVERDUE CHARGES</option>
                                     <option value="VIOLATION / FINE">VIOLATION / FINE</option>
                                     <option value="OTHER FEES">OTHER FEES</option>
-                                    <option value="ADVANCE / DEPOSIT">ADVANCE / DEPOSIT</option>
                                 </select>
                                 <button type="button" class="btn btn-outline-primary" id="btnAddPaymentType" title="Add Payment Type">
                                     <i class="ri-add-line"></i>

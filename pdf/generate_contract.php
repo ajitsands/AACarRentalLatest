@@ -374,6 +374,16 @@ $timeOut       = !empty($startRaw) ? date('H:i', strtotime($startRaw)) : '-';
 $returnDtStr   = !empty($endRaw) ? date('d-M-Y   H:i', strtotime($endRaw)) : '-';
 $rentPeriod    = trim(($contract_details['duration'] ?? '') . ($rateTypeStr !== '' ? ' ' . ucfirst(strtolower($rateTypeStr)) : ''));
 $depositAmt    = (float)($contract_details['refundable_deposit'] ?? 0);
+$stmtDep = $mysqli->prepare("SELECT COALESCE(SUM(after_discount_amount), 0) AS dep_total FROM cashmemo WHERE contract_id = ? AND status != 'Cancelled' AND (cashmemo_notes LIKE '%DEPOSIT%' OR items_json LIKE '%DEPOSIT%')");
+if ($stmtDep) {
+    $cIdIntDep = (int)$data['ids'];
+    $stmtDep->bind_param("i", $cIdIntDep);
+    $stmtDep->execute();
+    $resDep = $stmtDep->get_result();
+    if ($dRow = $resDep->fetch_assoc()) {
+        $depositAmt += (float)($dRow['dep_total'] ?? 0);
+    }
+}
 
 // Financials
 $durationNum   = (float)($contract_details['duration'] ?? 0);

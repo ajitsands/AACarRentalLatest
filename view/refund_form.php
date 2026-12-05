@@ -288,6 +288,48 @@ $rfPrintSettings = getPrintSettings(null, $rfCompanyId);
                     let totalPaid = parseFloat(ledger.total_credit || 0);
                     let totalCharged = parseFloat(ledger.total_debit || 0);
                     let balance = totalPaid - totalCharged;
+                    let depositTotal = parseFloat(r.data.deposit_total || 0);
+                    let depositRows = Array.isArray(r.data.deposit_rows) ? r.data.deposit_rows : [];
+
+                    let depositTableHtml = '';
+                    if (depositRows.length > 0 || depositTotal > 0) {
+                        depositTableHtml = `
+                        <div class="col-md-12 mt-3">
+                            <div class="p-2 rounded border" style="background-color: #f0fdf4; border-color: #bbf7d0 !important;">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <h6 class="mb-0 fw-bold text-success" style="font-size: 0.9rem;">
+                                        <i class="ri-safe-2-line me-1"></i> Deposit Details (Held Separately / Non-Balance)
+                                    </h6>
+                                    <span class="badge bg-success">Total Deposit: BHD ${depositTotal.toFixed(3)}</span>
+                                </div>
+                                ${depositRows.length > 0 ? `
+                                <div class="table-responsive">
+                                    <table class="table table-bordered table-sm mb-0 bg-white" style="font-size: 0.85rem;">
+                                        <thead class="table-light">
+                                            <tr>
+                                                <th class="text-center">Date</th>
+                                                <th class="text-center">Receipt No</th>
+                                                <th class="text-center">Payment Mode</th>
+                                                <th>Details / Remarks</th>
+                                                <th class="text-end">Deposit Amount</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            ${depositRows.map(d => `
+                                                <tr>
+                                                    <td class="text-nowrap text-center">${formatCustomDate(d.cashmemo_date)}</td>
+                                                    <td class="text-nowrap text-center fw-semibold text-primary">${d.cashmemo_no || '-'}</td>
+                                                    <td class="text-nowrap text-center">${d.cashmemo_payment_type || '-'}</td>
+                                                    <td>${d.cashmemo_notes || '-'}</td>
+                                                    <td class="text-end fw-bold text-success text-nowrap">${parseFloat(d.after_discount_amount || 0).toFixed(3)}</td>
+                                                </tr>
+                                            `).join('')}
+                                        </tbody>
+                                    </table>
+                                </div>` : `<div class="small text-muted">Refundable deposit recorded on contract: <strong>BHD ${depositTotal.toFixed(3)}</strong></div>`}
+                            </div>
+                        </div>`;
+                    }
 
                     let html = `
                         <div class="col-md-6 mb-2">
@@ -300,8 +342,10 @@ $rfPrintSettings = getPrintSettings(null, $rfCompanyId);
                         <div class="col-md-6 mb-2 text-end">
                             <strong class="text-dark">Total Payable:</strong> ${totalCharged.toFixed(3)}<br>
                             <strong class="text-dark">Total Paid:</strong> ${totalPaid.toFixed(3)}<br>
-                            <strong class="text-dark">Balance:</strong> <span class="${balance >= 0 ? 'text-success' : 'text-danger'} fw-bold">${balance.toFixed(3)}</span>
+                            <strong class="text-dark">Balance:</strong> <span class="${balance >= 0 ? 'text-success' : 'text-danger'} fw-bold">${balance.toFixed(3)}</span><br>
+                            <strong class="text-dark">Deposit Collected:</strong> <span class="badge bg-label-success fw-bold">${depositTotal.toFixed(3)} BHD</span>
                         </div>
+                        ${depositTableHtml}
                         <div class="col-md-12 mt-3">
                             <h6 class="border-bottom pb-1 mb-2 fw-bold text-secondary" style="font-size: 0.9rem;">Agreement Ledger History</h6>
                             <div class="table-responsive" style="max-height: 250px; overflow-y: auto;">
@@ -316,15 +360,21 @@ $rfPrintSettings = getPrintSettings(null, $rfCompanyId);
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        ${r.data.ledger_rows && r.data.ledger_rows.length > 0 ? r.data.ledger_rows.map(row => `
+                                        ${r.data.ledger_rows && r.data.ledger_rows.length > 0 ? r.data.ledger_rows.map(row => {
+                                            const isDepRow = /Deposit Collected/i.test(row.description || '');
+                                            const depAmt = parseFloat(row.cashmemo_amount || 0);
+                                            const creditCell = parseFloat(row.credit) > 0
+                                                ? parseFloat(row.credit).toFixed(3)
+                                                : (isDepRow && depAmt > 0 ? `<span class="text-warning">${depAmt.toFixed(3)}</span><br><small class="text-muted">Deposit (Held)</small>` : '-');
+                                            return `
                                             <tr>
                                                 <td class="text-nowrap text-center align-middle">${formatCustomDate(row.trans_date)}</td>
-                                                <td class="text-nowrap text-center align-middle">${row.trans_type}</td>
+                                                <td class="text-nowrap text-center align-middle">${row.trans_type}${isDepRow ? ' <span class="badge bg-label-warning">Deposit</span>' : ''}</td>
                                                 <td class="align-middle">${row.description || ''} ${row.ref_no ? `(${row.ref_no})` : ''}</td>
                                                 <td class="text-end text-danger text-nowrap align-middle fw-bold">${parseFloat(row.debit) > 0 ? parseFloat(row.debit).toFixed(3) : '-'}</td>
-                                                <td class="text-end text-success text-nowrap align-middle fw-bold">${parseFloat(row.credit) > 0 ? parseFloat(row.credit).toFixed(3) : '-'}</td>
-                                            </tr>
-                                        `).join('') : '<tr><td colspan="5" class="text-center text-muted">No ledger records found</td></tr>'}
+                                                <td class="text-end text-success text-nowrap align-middle fw-bold">${creditCell}</td>
+                                            </tr>`;
+                                        }).join('') : '<tr><td colspan="5" class="text-center text-muted">No ledger records found</td></tr>'}
                                     </tbody>
                                 </table>
                             </div>

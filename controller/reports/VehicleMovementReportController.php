@@ -200,6 +200,162 @@ if ($action === 'get_report') {
     $stmt->execute($params);
     $logs = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+    // Include any historical Staff Use allocations/returns from tbl_vehicle_non_revenue_ticket
+    // that were created before movement logging was added to NonRevenueController
+    try {
+        $nrtBaseWhere = [];
+        $nrtBaseParams = [];
+        if (!$isSuperAdmin) {
+            $nrtBaseWhere[] = "v.company_id IN ($idListStr)";
+        }
+        if (!empty($company_id)) {
+            $nrtBaseWhere[] = "v.company_id = ?";
+            $nrtBaseParams[] = $company_id;
+        }
+        if (!empty($vehicle_id)) {
+            $nrtBaseWhere[] = "nrt.vehicle_id = ?";
+            $nrtBaseParams[] = $vehicle_id;
+        }
+
+        $nrtAllocWhere = $nrtBaseWhere;
+        $nrtAllocParams = $nrtBaseParams;
+        if (!empty($from_date)) {
+            $nrtAllocWhere[] = "DATE(COALESCE(nrt.book_from_date, nrt.created_date)) >= ?";
+            $nrtAllocParams[] = date('Y-m-d', strtotime($from_date));
+        }
+        if (!empty($to_date)) {
+            $nrtAllocWhere[] = "DATE(COALESCE(nrt.book_from_date, nrt.created_date)) <= ?";
+            $nrtAllocParams[] = date('Y-m-d', strtotime($to_date));
+        }
+        $nrtAllocWhere[] = "NOT EXISTS (
+            SELECT 1 FROM tbl_vehicle_log_movement m
+            WHERE m.vehicle_ids = nrt.vehicle_id
+              AND m.reference_no = nrt.booking_no
+              AND m.new_status = 'Staff Use'
+        )";
+        $nrtAllocSqlWhere = implode(" AND ", $nrtAllocWhere);
+
+        $nrtSql = "
+            SELECT
+                0 as ids,
+                COALESCE(nrt.book_from_date, nrt.created_date) as log_datetime,
+                'Staff Use' as action_type,
+                'Available' as old_status,
+                'Staff Use' as new_status,
+                nrt.booking_no as reference_no,
+                nrt.notes as remarks,
+                0 as odometer,
+                COALESCE(u.profile_name, u.user_name, 'System') as created_name,
+                v.vehicle_number,
+                b.brand_name,
+                v.model_names,
+                v.vehicle_year,
+                v.vehicle_color,
+                v.chassis_number,
+                v.engine_type,
+                v.transmission,
+                v.vehicle_status,
+                v.is_outsourced,
+                oc.company_name as outsourcing_company_name,
+                cat.category_name,
+                nrt.vehicle_id as vehicle_ids,
+                NULL as log_customer_name,
+                comp.company_name as vehicle_company_name,
+                comp.badge_bg_color as vehicle_company_bg,
+                comp.badge_text_color as vehicle_company_fg,
+                COALESCE(st.staff_name, nrt.staff_name) as staff_name,
+                NULL as garage_name
+            FROM tbl_vehicle_non_revenue_ticket nrt
+            JOIN tbl_vehicles v ON v.ids = nrt.vehicle_id
+            LEFT JOIN tbl_vehicle_brand b ON v.brand_id = b.ids
+            LEFT JOIN tbl_vehicle_category cat ON v.category_id = cat.ids
+            LEFT JOIN tbl_outsourcing_companies oc ON v.outsourcing_company_id = oc.ids
+            LEFT JOIN tbl_company comp ON v.company_id = comp.ids
+            LEFT JOIN tbl_staff st ON nrt.staff_ids = st.ids
+            LEFT JOIN tbl_users u ON nrt.user_id = u.user_id
+            WHERE $nrtAllocSqlWhere
+        ";
+        $stNrt = $pdo->prepare($nrtSql);
+        $stNrt->execute($nrtAllocParams);
+        $nrtLogs = $stNrt->fetchAll(PDO::FETCH_ASSOC);
+
+        // Also include historical Staff Use returns not yet in tbl_vehicle_log_movement
+        $nrtRetWhere = $nrtBaseWhere;
+        $nrtRetParams = $nrtBaseParams;
+        $nrtRetWhere[] = "nrt.book_status = 'Returned'";
+        if (!empty($from_date)) {
+            $nrtRetWhere[] = "DATE(COALESCE(nrt.book_to_date, nrt.modified_date)) >= ?";
+            $nrtRetParams[] = date('Y-m-d', strtotime($from_date));
+        }
+        if (!empty($to_date)) {
+            $nrtRetWhere[] = "DATE(COALESCE(nrt.book_to_date, nrt.modified_date)) <= ?";
+            $nrtRetParams[] = date('Y-m-d', strtotime($to_date));
+        }
+        $nrtRetWhere[] = "NOT EXISTS (
+            SELECT 1 FROM tbl_vehicle_log_movement m
+            WHERE m.vehicle_ids = nrt.vehicle_id
+              AND m.reference_no = nrt.booking_no
+              AND m.action_type = 'Staff Use Return'
+        )";
+        $nrtRetSqlWhere = implode(" AND ", $nrtRetWhere);
+
+        $nrtRetSql = "
+            SELECT
+                0 as ids,
+                COALESCE(nrt.book_to_date, nrt.modified_date) as log_datetime,
+                'Staff Use Return' as action_type,
+                'Staff Use' as old_status,
+                v.vehicle_status as new_status,
+                nrt.booking_no as reference_no,
+                nrt.return_notes as remarks,
+                0 as odometer,
+                COALESCE(u.profile_name, u.user_name, 'System') as created_name,
+                v.vehicle_number,
+                b.brand_name,
+                v.model_names,
+                v.vehicle_year,
+                v.vehicle_color,
+                v.chassis_number,
+                v.engine_type,
+                v.transmission,
+                v.vehicle_status,
+                v.is_outsourced,
+                oc.company_name as outsourcing_company_name,
+                cat.category_name,
+                nrt.vehicle_id as vehicle_ids,
+                NULL as log_customer_name,
+                comp.company_name as vehicle_company_name,
+                comp.badge_bg_color as vehicle_company_bg,
+                comp.badge_text_color as vehicle_company_fg,
+                COALESCE(st.staff_name, nrt.staff_name) as staff_name,
+                NULL as garage_name
+            FROM tbl_vehicle_non_revenue_ticket nrt
+            JOIN tbl_vehicles v ON v.ids = nrt.vehicle_id
+            LEFT JOIN tbl_vehicle_brand b ON v.brand_id = b.ids
+            LEFT JOIN tbl_vehicle_category cat ON v.category_id = cat.ids
+            LEFT JOIN tbl_outsourcing_companies oc ON v.outsourcing_company_id = oc.ids
+            LEFT JOIN tbl_company comp ON v.company_id = comp.ids
+            LEFT JOIN tbl_staff st ON nrt.staff_ids = st.ids
+            LEFT JOIN tbl_users u ON COALESCE(nrt.modified_id, nrt.user_id) = u.user_id
+            WHERE $nrtRetSqlWhere
+        ";
+        $stNrtRet = $pdo->prepare($nrtRetSql);
+        $stNrtRet->execute($nrtRetParams);
+        $nrtRetLogs = $stNrtRet->fetchAll(PDO::FETCH_ASSOC);
+
+        if (!empty($nrtLogs) || !empty($nrtRetLogs)) {
+            $logs = array_merge($logs, $nrtLogs, $nrtRetLogs);
+            usort($logs, function ($a, $b) {
+                $va = (int)($a['vehicle_ids'] ?? 0);
+                $vb = (int)($b['vehicle_ids'] ?? 0);
+                if ($va !== $vb) {
+                    return $va <=> $vb;
+                }
+                return strtotime($a['log_datetime'] ?? '1970-01-01 00:00:00') <=> strtotime($b['log_datetime'] ?? '1970-01-01 00:00:00');
+            });
+        }
+    } catch (Throwable $ignored) {}
+
     // Lookup Agreement Statuses from tbl_vehicle_rentout_contracts by reference_no
     $agrStatusMap = [];
     try {

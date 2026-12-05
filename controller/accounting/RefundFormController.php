@@ -358,12 +358,35 @@ if ($action == 'get_agreement_summary') {
     $db = new ClassDatabaseConnection();
     $pdo = $db->pdo;
 
-    $stmt = $pdo->prepare("SELECT service_start_date_time, return_date, km_used, vechile_details, vehicle_no FROM tbl_vehicle_rentout_contracts WHERE agreement_no = ?");
+    $stmt = $pdo->prepare("SELECT ids, service_start_date_time, return_date, km_used, vechile_details, vehicle_no, contract_details FROM tbl_vehicle_rentout_contracts WHERE agreement_no = ?");
     $stmt->execute([$agreement_no]);
     $contract = $stmt->fetch(PDO::FETCH_ASSOC);
 
+    $contractId = 0;
+    $depositTotal = 0.0;
     if ($contract) {
+        $contractId = (int)($contract['ids'] ?? 0);
         $contract['vechile_details'] = json_decode($contract['vechile_details'], true);
+        $cDet = json_decode($contract['contract_details'] ?? '{}', true);
+        if (is_array($cDet) && !empty($cDet['refundable_deposit'])) {
+            $depositTotal += (float)$cDet['refundable_deposit'];
+        }
+    }
+
+    $depositRows = [];
+    if ($contractId > 0) {
+        $stmtDep = $pdo->prepare("
+            SELECT cashmemo_no, cashmemo_date, cashmemo_payment_type, after_discount_amount, cashmemo_notes
+            FROM cashmemo
+            WHERE contract_id = ? AND status != 'Cancelled'
+              AND (cashmemo_notes LIKE '%DEPOSIT%' OR items_json LIKE '%DEPOSIT%')
+            ORDER BY cashmemo_date ASC, ids ASC
+        ");
+        $stmtDep->execute([$contractId]);
+        $depositRows = $stmtDep->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($depositRows as $dRow) {
+            $depositTotal += (float)($dRow['after_discount_amount'] ?? 0);
+        }
     }
 
     $stmt2 = $pdo->prepare("
@@ -380,14 +403,22 @@ if ($action == 'get_agreement_summary') {
     $ledger = $stmt2->fetch(PDO::FETCH_ASSOC);
 
     $stmtRows = $pdo->prepare("
-        SELECT trans_date, trans_type, payment_method, debit, credit, ref_no, description
-        FROM tbl_customer_ledger
-        WHERE booking_no = ? OR agreement_no = ? OR ref_no = ?
-        ORDER BY trans_date ASC, ids ASC
+        SELECT l.trans_date, l.trans_type, l.payment_method, l.debit, l.credit, l.ref_no, l.description,
+               COALESCE(cm.after_discount_amount, cm.grand_total, 0) AS cashmemo_amount
+        FROM tbl_customer_ledger l
+        LEFT JOIN cashmemo cm ON cm.cashmemo_no = l.trans_type
+        WHERE l.booking_no = ? OR l.agreement_no = ? OR l.ref_no = ?
+        ORDER BY l.trans_date ASC, l.ids ASC
     ");
     $stmtRows->execute([$agreement_no, $agreement_no, $agreement_no]);
     $ledger_rows = $stmtRows->fetchAll(PDO::FETCH_ASSOC);
 
-    echo json_encode(['status' => true, 'data' => ['contract' => $contract, 'ledger' => $ledger, 'ledger_rows' => $ledger_rows]]);
+    echo json_encode(['status' => true, 'data' => [
+        'contract' => $contract,
+        'ledger' => $ledger,
+        'ledger_rows' => $ledger_rows,
+        'deposit_total' => $depositTotal,
+        'deposit_rows' => $depositRows
+    ]]);
     exit;
 }

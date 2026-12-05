@@ -1140,9 +1140,11 @@ class VehiclesContractListController
 
                     // Fetch contract info
                     $stmtContract = $this->varPDOModelObj->selectexecuteQuery(
-                        "SELECT quotation_number, booking_ids, agreement_no, customer_code, company_id 
-                         FROM tbl_vehicle_rentout_contracts 
-                         WHERE ids = :agreementid",
+                        "SELECT c.quotation_number, c.booking_ids, c.agreement_no, c.customer_code, c.company_id,
+                                b.booking_no AS booking_no_str
+                         FROM tbl_vehicle_rentout_contracts c
+                         LEFT JOIN tbl_vehicle_bookings b ON b.ids = c.booking_ids
+                         WHERE c.ids = :agreementid",
                         [':agreementid' => $agreementId]
                     );
                     $contractRow = $stmtContract ? $stmtContract->fetch(PDO::FETCH_ASSOC) : [];
@@ -1150,7 +1152,8 @@ class VehiclesContractListController
                     $custCode  = !empty($this->customer_code) ? $this->customer_code : ($contractRow['customer_code'] ?? '');
                     $agreeNo   = !empty($this->agreement_no) ? $this->agreement_no : ($contractRow['agreement_no'] ?? '');
                     $qtnNo     = !empty($contractRow['quotation_number']) ? $contractRow['quotation_number'] : $agreeNo;
-                    $bookNo    = !empty($contractRow['booking_ids']) ? $contractRow['booking_ids'] : $agreeNo;
+                    $bookIds   = !empty($contractRow['booking_ids']) ? (int)$contractRow['booking_ids'] : 0;
+                    $bookNo    = !empty($contractRow['booking_no_str']) ? $contractRow['booking_no_str'] : ($bookIds > 0 ? (string)$bookIds : $agreeNo);
                     $companyId = !empty($this->company_id) ? $this->company_id : ($contractRow['company_id'] ?? 1);
 
                     $isZeroCost = (!empty($this->is_zero_cost)) || ($unitPrice <= 0 && $rentalCredit <= 0);
@@ -1234,7 +1237,7 @@ class VehiclesContractListController
                             ':user_id'       => $this->user_id ?? 1,
                             ':company_id'    => $companyId,
                             ':created_at'    => date('Y-m-d H:i:s'),
-                            ':booking_ids'   => $bookNo,
+                            ':booking_ids'   => $bookIds,
                             ':contract_ids'  => $agreementId,
                             ':agreement_no'  => $agreeNo
                         ];
@@ -1265,7 +1268,7 @@ class VehiclesContractListController
                             ':user_id'       => $this->user_id ?? 1,
                             ':company_id'    => $companyId,
                             ':created_at'    => date('Y-m-d H:i:s'),
-                            ':booking_ids'   => $bookNo,
+                            ':booking_ids'   => $bookIds,
                             ':contract_ids'  => $agreementId,
                             ':agreement_no'  => $agreeNo
                         ];
@@ -1287,7 +1290,7 @@ class VehiclesContractListController
                             ':user_id'       => $this->user_id ?? 1,
                             ':company_id'    => $companyId,
                             ':created_at'    => date('Y-m-d H:i:s'),
-                            ':booking_ids'   => $bookNo,
+                            ':booking_ids'   => $bookIds,
                             ':contract_ids'  => $agreementId,
                             ':agreement_no'  => $agreeNo
                         ];
@@ -2053,7 +2056,7 @@ class VehiclesContractListController
                                                          ':user_id'       => $this->user_id ?? 1,
                                                          ':company_id'    => $this->company_id ?? 1,
                                                          ':created_at'    => date('Y-m-d H:i:s'),
-                                                         ':booking_ids'   => $ledgerBookNo,
+                                                         ':booking_ids'   => $ledgerBookIds,
                                                          ':contract_ids'  => $this->agreementid ?? 0,
                                                          ':agreement_no'  => $ledgerAgreeNo
                                                      ];
@@ -2242,7 +2245,8 @@ class VehiclesContractListController
                                             $eVatCredit    = round(($eRentalCredit * $eVatPercent) / 100, 3);
 
                                             // Always fetch contract info if not already set
-                                            if (empty($ledgerAgreeNo) || empty($ledgerCustCode)) {
+                                            $ledgerBookIds = !empty($this->booking_ids) ? (int)$this->booking_ids : 0;
+                                            if (empty($ledgerAgreeNo) || empty($ledgerCustCode) || $ledgerBookIds === 0) {
                                                 $stmtCInfo = $this->varPDOModelObj->selectexecuteQuery(
                                                     "SELECT 
                                                         c.quotation_number AS contract_qtn, 
@@ -2259,10 +2263,11 @@ class VehiclesContractListController
                                                     [':agreementid' => $this->agreementid]
                                                 );
                                                 $cRow = $stmtCInfo ? $stmtCInfo->fetch(PDO::FETCH_ASSOC) : [];
-                                                $ledgerCustCode = !empty($this->customer_code) ? $this->customer_code : ($cRow['contract_cust_code'] ?? ($cRow['booking_cust_code'] ?? ''));
-                                                $ledgerQtnNo    = !empty($cRow['contract_qtn']) ? $cRow['contract_qtn'] : (!empty($cRow['booking_qtn_str']) ? $cRow['booking_qtn_str'] : ($cRow['agreement_no'] ?? ''));
-                                                $ledgerBookNo   = !empty($cRow['booking_no_str']) ? $cRow['booking_no_str'] : (!empty($this->booking_ref_no) ? $this->booking_ref_no : ($cRow['booking_ids'] ?? ''));
-                                                $ledgerAgreeNo  = !empty($this->agreement_no) ? $this->agreement_no : ($cRow['agreement_no'] ?? '');
+                                                $ledgerCustCode = !empty($ledgerCustCode) ? $ledgerCustCode : (!empty($this->customer_code) ? $this->customer_code : ($cRow['contract_cust_code'] ?? ($cRow['booking_cust_code'] ?? '')));
+                                                $ledgerQtnNo    = !empty($ledgerQtnNo) ? $ledgerQtnNo : (!empty($cRow['contract_qtn']) ? $cRow['contract_qtn'] : (!empty($cRow['booking_qtn_str']) ? $cRow['booking_qtn_str'] : ($cRow['agreement_no'] ?? '')));
+                                                $ledgerBookIds  = !empty($cRow['booking_ids']) ? (int)$cRow['booking_ids'] : $ledgerBookIds;
+                                                $ledgerBookNo   = !empty($ledgerBookNo) ? $ledgerBookNo : (!empty($cRow['booking_no_str']) ? $cRow['booking_no_str'] : (!empty($this->booking_ref_no) ? $this->booking_ref_no : ($cRow['booking_ids'] ?? '')));
+                                                $ledgerAgreeNo  = !empty($ledgerAgreeNo) ? $ledgerAgreeNo : (!empty($this->agreement_no) ? $this->agreement_no : ($cRow['agreement_no'] ?? ''));
                                                 $ledgerCompanyId = !empty($this->company_id) ? $this->company_id : ($cRow['contract_company_id'] ?? 1);
                                             } else {
                                                 $ledgerCompanyId = $this->company_id ?? 1;
@@ -2270,11 +2275,22 @@ class VehiclesContractListController
 
                                             // Check if already posted for this agreement to avoid duplicates
                                             $stmtCheckEarly = $this->varPDOModelObj->selectexecuteQuery(
-                                                "SELECT ids FROM tbl_customer_ledger 
+                                                "SELECT ids, trans_type, credit FROM tbl_customer_ledger 
                                                  WHERE contract_ids = :cid AND trans_type IN ('Early Return (Zero Cost)', 'Early Return Credit')",
                                                 [':cid' => $this->agreementid]
                                             );
-                                            if (!$stmtCheckEarly || $stmtCheckEarly->rowCount() == 0) {
+                                            $shouldPostEarly = (!$stmtCheckEarly || $stmtCheckEarly->rowCount() == 0);
+                                            if (!$shouldPostEarly) {
+                                                $existingEarly = $stmtCheckEarly->fetch(PDO::FETCH_ASSOC);
+                                                if (!$eIsZeroCost && ($existingEarly['trans_type'] ?? '') === 'Early Return (Zero Cost)' && (float)($existingEarly['credit'] ?? 0) == 0) {
+                                                    $this->varPDOModelObj->executeQuery(
+                                                        "DELETE FROM tbl_customer_ledger WHERE contract_ids = :cid AND trans_type = 'Early Return (Zero Cost)'",
+                                                        [':cid' => $this->agreementid]
+                                                    );
+                                                    $shouldPostEarly = true;
+                                                }
+                                            }
+                                            if ($shouldPostEarly) {
                                                 $eTransDate  = !empty($this->return_date_in) ? date('Y-m-d', strtotime($this->return_date_in)) : date('Y-m-d');
                                                 $eRateType   = !empty($earlyData['rate_type']) ? $earlyData['rate_type'] : 'Daily';
                                                 $eService    = !empty($earlyData['service_name']) ? $earlyData['service_name'] : 'Rental Fee';
@@ -2336,7 +2352,7 @@ class VehiclesContractListController
                                                         ':user_id'       => $this->user_id ?? 1,
                                                         ':company_id'    => $ledgerCompanyId,
                                                         ':created_at'    => date('Y-m-d H:i:s'),
-                                                        ':booking_ids'   => $ledgerBookNo,
+                                                        ':booking_ids'   => $ledgerBookIds,
                                                         ':contract_ids'  => $this->agreementid,
                                                         ':agreement_no'  => $ledgerAgreeNo
                                                     ]);
@@ -2355,7 +2371,7 @@ class VehiclesContractListController
                                                             ':user_id'       => $this->user_id ?? 1,
                                                             ':company_id'    => $ledgerCompanyId,
                                                             ':created_at'    => date('Y-m-d H:i:s'),
-                                                            ':booking_ids'   => $ledgerBookNo,
+                                                            ':booking_ids'   => $ledgerBookIds,
                                                             ':contract_ids'  => $this->agreementid,
                                                             ':agreement_no'  => $ledgerAgreeNo
                                                         ]);
@@ -2375,7 +2391,7 @@ class VehiclesContractListController
                                                             ':user_id'       => $this->user_id ?? 1,
                                                             ':company_id'    => $ledgerCompanyId,
                                                             ':created_at'    => date('Y-m-d H:i:s'),
-                                                            ':booking_ids'   => $ledgerBookNo,
+                                                            ':booking_ids'   => $ledgerBookIds,
                                                             ':contract_ids'  => $this->agreementid,
                                                             ':agreement_no'  => $ledgerAgreeNo
                                                         ]);

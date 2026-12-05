@@ -27,7 +27,7 @@ if (!isset($input['action'])) {
 }
 
 $action = $input['action'];
-$user_id = $_SESSION['user_ids'] ?? 1;
+$user_id = $_SESSION['user_id'] ?? $_SESSION['user_ids'] ?? 1;
 $company_id = $input['company_id'] ?? $_SESSION['company_id'] ?? 1;
 
 try {
@@ -299,8 +299,8 @@ try {
         }
 
         $remarks = $input['remarks'] ?? '';
-        $login_id = $_SESSION['login_id'] ?? null;
-        $login_name = $_SESSION['login_name'] ?? null;
+        $login_id = $_SESSION['user_id'] ?? $_SESSION['login_id'] ?? null;
+        $login_name = $_SESSION['profile_name'] ?? $_SESSION['user_name'] ?? $_SESSION['login_name'] ?? null;
         
         try {
             $pdo->beginTransaction();
@@ -324,7 +324,7 @@ try {
                 $req['garage_id'],
                 $odometer,
                 $remarks,
-                $login_id, // logged into staff_id
+                null, // staff_id
                 $login_id, // created_by
                 $login_name // created_name
             ]);
@@ -393,8 +393,8 @@ try {
             exit;
         }
 
-        $login_id = $_SESSION['login_id'] ?? null;
-        $login_name = $_SESSION['login_name'] ?? null;
+        $login_id = $_SESSION['user_id'] ?? $_SESSION['login_id'] ?? null;
+        $login_name = $_SESSION['profile_name'] ?? $_SESSION['user_name'] ?? $_SESSION['login_name'] ?? null;
 
         try {
             $pdo->beginTransaction();
@@ -418,7 +418,7 @@ try {
                 $req['garage_id'],
                 $odometer,
                 $remarks,
-                $login_id,
+                null,
                 $login_id,
                 $login_name
             ]);

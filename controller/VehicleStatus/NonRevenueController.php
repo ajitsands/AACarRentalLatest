@@ -502,8 +502,10 @@ $this->params[2] = [
                                 ':modified_date' => date("Y-m-d H:i:s")
                             ]);
                              if (!$result) {
-                            throw new Exception("Failed to create Non-Revenue Ticket.");
+                            throw new Exception("Failed to create Staff Use Allocation.");
                         }
+                        
+                        $nrtId = $this->varPDOModelObj->varDBPDO->lastInsertId();
                         
                              $updateResult = $this->varPDOModelObj->executeQuery(
                             "UPDATE  tbl_vehicles
@@ -518,6 +520,18 @@ $this->params[2] = [
                         if (!$updateResult) {
                             throw new Exception("Failed to update vehicle status.");
                         }
+
+                        $this->varPDOModelObj->logVehicleMovement([
+                            'vehicle_id'     => $vehicle_id,
+                            'action_type'    => 'Staff Use',
+                            'old_status'     => $veh['vehicle_status'] ?? null,
+                            'new_status'     => 'Staff Use',
+                            'reference_type' => 'Non-Revenue Ticket',
+                            'reference_id'   => $nrtId ? (int)$nrtId : null,
+                            'reference_no'   => $booking_no,
+                            'staff_id'       => $this->staffDetails['staff_id'] ?? null,
+                            'remarks'        => $this->bookingDetails['notes'] ?? null
+                        ]);
                         }
                                        
                         // Update vehicle status
@@ -527,7 +541,7 @@ $this->params[2] = [
                     
                         echo json_encode([
                             "status" => true,
-                             "message" => "Non-Revenue Ticket booked successfully.",
+                             "message" => "Staff Use Allocation booked successfully.",
                             "booking_no" => $booking_no
                         ]);
                     
@@ -769,6 +783,20 @@ $this->params[2] = [
 
         foreach ($this->returnVehicleIds as $vehicle_id) {
 
+            // Fetch current vehicle status and active ticket before updating
+            $stmtVeh = $this->varPDOModelObj->varDBPDO->prepare("SELECT vehicle_status FROM tbl_vehicles WHERE ids = ? LIMIT 1");
+            $stmtVeh->execute([$vehicle_id]);
+            $oldVehStatus = $stmtVeh->fetchColumn() ?: 'Staff Use';
+
+            $stmtTicket = $this->varPDOModelObj->varDBPDO->prepare("
+                SELECT ids, booking_no, staff_ids
+                FROM tbl_vehicle_non_revenue_ticket
+                WHERE vehicle_id = ? AND book_status = 'Rentout'
+                ORDER BY ids DESC
+                LIMIT 1
+            ");
+            $stmtTicket->execute([$vehicle_id]);
+            $activeTicket = $stmtTicket->fetch(PDO::FETCH_ASSOC);
 
             // Update Non Revenue Ticket
             $sqlUpdate = "
@@ -805,6 +833,18 @@ $this->params[2] = [
             $this->varPDOModelObj->executeQuery($sqlVehicle, [
                 ':vehicle_status' => $this->vehicleStatus,
                 ':vehicle_id' => $vehicle_id
+            ]);
+
+            $this->varPDOModelObj->logVehicleMovement([
+                'vehicle_id'     => $vehicle_id,
+                'action_type'    => 'Staff Use Return',
+                'old_status'     => $oldVehStatus,
+                'new_status'     => $this->vehicleStatus,
+                'reference_type' => 'Non-Revenue Ticket',
+                'reference_id'   => $activeTicket['ids'] ?? null,
+                'reference_no'   => $activeTicket['booking_no'] ?? null,
+                'staff_id'       => $activeTicket['staff_ids'] ?? null,
+                'remarks'        => $this->returnNotes ?? null
             ]);
 
         }

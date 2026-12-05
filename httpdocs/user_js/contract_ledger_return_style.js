@@ -275,10 +275,13 @@
                     render: r => {
                         const tt = String(r.trans_type || '').trim();
                         const descStr = String(r.description || '');
-                        const isReceipt = /\/CM\/|CM\//i.test(tt) || /\/CM\/|CM\//i.test(String(r.ref_no || ''));
+                        const isDeposit = /Deposit Collected/i.test(descStr);
+                        const isReceipt = !isDeposit && (/\/CM\/|CM\//i.test(tt) || /\/CM\/|CM\//i.test(String(r.ref_no || '')));
                         const isVat = /vat/i.test(descStr);
                         let badge = '';
-                        if (isReceipt) {
+                        if (isDeposit) {
+                            badge = '<span class="badge bg-label-warning ms-1" style="font-size:10px;">Deposit (Non-Balance)</span>';
+                        } else if (isReceipt) {
                             badge = isVat
                                 ? '<span class="badge bg-label-secondary ms-1" style="font-size:10px;">Receipt VAT</span>'
                                 : '<span class="badge bg-label-success ms-1" style="font-size:10px;">Receipt</span>';
@@ -328,7 +331,17 @@
                     }
                 },
                 { data: 'debit', className: 'text-end text-danger text-nowrap', render: v => Number(v) > 0 ? parseFloat(v).toFixed(3) : '-' },
-                { data: 'credit', className: 'text-end text-success text-nowrap', render: v => Number(v) > 0 ? parseFloat(v).toFixed(3) : '-' },
+                {
+                    data: 'credit',
+                    className: 'text-end text-success text-nowrap',
+                    render: (v, type, r) => {
+                        if (Number(v) > 0) return parseFloat(v).toFixed(3);
+                        if (/Deposit Collected/i.test(String(r.description || '')) && parseFloat(r.cashmemo_amount || 0) > 0) {
+                            return `<span class="text-warning fw-semibold">${parseFloat(r.cashmemo_amount).toFixed(3)}</span><br><small class="text-muted" style="font-size:10px;">Deposit (Held)</small>`;
+                        }
+                        return '-';
+                    }
+                },
                 { data: 'running_balance', className: 'text-end fw-bold text-nowrap', render: v => `<span class="${Number(v) >= 0 ? 'text-primary' : 'text-danger'}">${Number(v || 0).toFixed(3)}</span>` },
                 {
                     data: 'ids',
@@ -341,7 +354,8 @@
                             const m = String(r.description).match(/([A-Z]{1,6}\/\d{4}\/[A-Z]{2,6}\/\d+)/i);
                             if (m) recMatch = m[1];
                         }
-                        const isReceipt = parseFloat(r.credit || 0) > 0 && recMatch !== '';
+                        const isDeposit = /Deposit Collected/i.test(String(r.description || ''));
+                        const isReceipt = (parseFloat(r.credit || 0) > 0 || isDeposit) && recMatch !== '';
                         let btns = '<div class="d-inline-flex align-items-center gap-1">';
                         if (isReceipt) {
                             btns += `<button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 cl-print-receipt-row" data-receipt="${escHtml(recMatch)}" title="Print Receipt ${escHtml(recMatch)}"><i class="ri-printer-line me-1"></i>Print</button>`;
@@ -382,6 +396,28 @@
         $('#cl_rr_btn_generate').prop('disabled', false).show().html('<i class="ri-check-double-line me-1"></i> Generate Receipt');
     }
 
+    function resetInlineDepositForm() {
+        $('#cl_dep_receipt_no').val('Auto (Sequential)');
+        $('#cl_dep_generated_receipt_no').val('');
+        $('#cl_dep_date').val(new Date().toISOString().slice(0, 10));
+        $('#cl_dep_amount').val('');
+        $('#cl_dep_note').val('');
+        $('#cl_dep_cheque_no, #cl_dep_cheque_date, #cl_dep_cheque_bank').val('');
+        $('#cl_dep_type').val('SECURITY DEPOSIT');
+        $('#cl_dep_payment_mode').val('Cash').trigger('change');
+        $('#cl_dep_success_banner').addClass('d-none').removeClass('d-flex');
+        $('#cl_dep_btn_generate').prop('disabled', false).show().html('<i class="ri-check-double-line me-1"></i> Take Deposit');
+    }
+
+    function refreshHostContractList() {
+        if ($('#btnRefreshActive').length) {
+            $('#btnRefreshActive').trigger('click');
+        }
+        if (typeof window.searchContractList === 'function') {
+            window.searchContractList();
+        }
+    }
+
     function printInlineReceiptByNo(recNo) {
         const cleanNo = $.trim(recNo || '');
         if (!cleanNo) return;
@@ -392,8 +428,7 @@
             });
     }
 
-    $(document).on('click', '.btn-contract-ledger', function() {
-        const id = parseInt($(this).data('id'), 10);
+    function openContractLedgerModalById(id) {
         if (!id) return;
 
         $('#cl_violations_tbody').empty();
@@ -414,6 +449,7 @@
                 const agreeNo = contract.agreement_no || '';
 
                 resetInlineReceiptForm();
+                resetInlineDepositForm();
                 $('#ledger_agreement_ref').text(agreeNo || ('#' + id));
                 $('#txt_ledger_modal_agreement_id').val(contract.ids || id);
                 $('#txt_ledger_modal_agreement_no').val(agreeNo);
@@ -441,6 +477,13 @@
                 bootstrap.Modal.getOrCreateInstance(document.getElementById('contractLedgerModal')).show();
             }
         });
+    }
+
+    window.openReturnStyleContractLedger = openContractLedgerModalById;
+
+    $(document).on('click', '.btn-contract-ledger', function() {
+        const id = parseInt($(this).data('id'), 10);
+        openContractLedgerModalById(id);
     });
 
     // Auto-fill standard price when selecting a fee item from Master
@@ -819,7 +862,7 @@
                     $('#cl_rr_success_banner').removeClass('d-none').addClass('d-flex');
                     $btn.hide();
                     refreshContractLedger(cid);
-                    $('#btnRefreshActive').trigger('click');
+                    refreshHostContractList();
                     notifyLedger('Receipt ' + recNo + ' generated.', 'success');
                 } else {
                     $btn.prop('disabled', false).html('<i class="ri-check-double-line me-1"></i> Generate Receipt');
@@ -829,6 +872,128 @@
             .fail(function() {
                 $btn.prop('disabled', false).html('<i class="ri-check-double-line me-1"></i> Generate Receipt');
                 notifyLedger('Network error generating receipt.', 'error');
+            });
+    });
+
+    // Deposit Tab Handlers
+    $(document).on('change', '#cl_dep_payment_mode', function() {
+        if ($(this).val() === 'Cheque') {
+            $('.cl-dep-cheque-field').removeClass('d-none');
+        } else {
+            $('.cl-dep-cheque-field').addClass('d-none');
+        }
+    });
+
+    $(document).on('click', '#cl_dep_new_btn', function() {
+        resetInlineDepositForm();
+    });
+
+    $(document).on('click', '#cl_dep_banner_print_btn', function() {
+        printInlineReceiptByNo($('#cl_dep_generated_receipt_no').val());
+    });
+
+    $(document).on('click', '#cl_dep_banner_wa_btn', function() {
+        const recNo = $.trim($('#cl_dep_generated_receipt_no').val());
+        if (!recNo) return;
+        const phoneRaw = ($('#cl_rr_customer_phone').val() || '').replace(/[^0-9]/g, '');
+        const phone = phoneRaw.length === 8 ? ('973' + phoneRaw) : phoneRaw;
+        const msg = [
+            '*FAST LINK CAR RENTAL - DEPOSIT RECEIPT*',
+            'Receipt No: ' + recNo,
+            'Date: ' + ($('#cl_dep_date').val() || ''),
+            'Agreement No: ' + ($('#txt_ledger_modal_agreement_no').val() || ''),
+            'Customer: ' + ($('#cl_rr_customer_name').val() || ''),
+            'Vehicle: ' + ($('#cl_rr_car_type').val() || ''),
+            'Deposit Type: ' + ($('#cl_dep_type').val() || ''),
+            'Payment Mode: ' + ($('#cl_dep_payment_mode').val() || ''),
+            'Deposit Amount: ' + (parseFloat($('#cl_dep_amount').val()) || 0).toFixed(3) + ' BHD'
+        ].join('\n');
+        const url = phone ? ('https://wa.me/' + phone + '?text=' + encodeURIComponent(msg)) : ('https://wa.me/?text=' + encodeURIComponent(msg));
+        window.open(url, '_blank');
+    });
+
+    $(document).on('click', '#cl_dep_btn_generate', function() {
+        const amt = parseFloat($('#cl_dep_amount').val()) || 0;
+        if (amt <= 0) {
+            notifyLedger('Please enter a deposit amount greater than 0.', 'error');
+            return;
+        }
+        const payMode = $('#cl_dep_payment_mode').val() || 'Cash';
+        const depType = $('#cl_dep_type').val() || 'SECURITY DEPOSIT';
+        const agreeNo = $('#txt_ledger_modal_agreement_no').val() || '';
+        const cid = parseInt($('#txt_ledger_modal_agreement_id').val(), 10) || 0;
+        const noteParts = [depType];
+        if ($('#cl_dep_note').val()) noteParts.push($('#cl_dep_note').val().trim());
+        if (payMode === 'Cheque' && $('#cl_dep_cheque_bank').val()) noteParts.push('Bank: ' + $('#cl_dep_cheque_bank').val().trim());
+
+        const $btn = $('#cl_dep_btn_generate');
+        $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-1"></span> Saving...');
+
+        const payload = {
+            company_id: $('#cl_rr_company_id').val() || 1,
+            cashmemo_id: '',
+            cashmemo_number: '',
+            original_draft: 'No',
+            action_type: 'new',
+            save_type: 'confirm',
+            customer_name: $('#cl_rr_customer_name').val(),
+            customer_code: $('#txt_ledger_modal_customer_code').val(),
+            customer_phone: $('#cl_rr_customer_phone').val(),
+            customer_email: $('#cl_rr_customer_email').val(),
+            customer_cpr_cr: $('#cl_rr_customer_cpr').val(),
+            customer_address: $('#cl_rr_customer_address').val(),
+            cashmemo_date: $('#cl_dep_date').val(),
+            cashmemo_notes: noteParts.join(' - '),
+            cashmemo_payment_type: payMode,
+            cashmemo_cheque_date: $('#cl_dep_cheque_date').val() || '',
+            cashmemo_cheque_ref_no: $('#cl_dep_cheque_no').val() || '',
+            contract_id: cid,
+            agreement_no: agreeNo,
+            vehicle_id: $('#txt_ledger_modal_model_ids').val(),
+            booking_ids: $('#txt_ledger_modal_booking_ids').val() || 0,
+            vehicle_model_id: $('#txt_ledger_modal_vehicle_ids').val(),
+            model_name: $('#cl_rr_car_type').val(),
+            vehicleno: $('#cl_rr_vehicle_no').val(),
+            vehiclecolor: $('#cl_rr_vehicle_color').val(),
+            items: [{
+                item_name: depType + ' (' + agreeNo + ')',
+                qty: 1,
+                price: amt.toFixed(3),
+                vat: 0,
+                total: amt.toFixed(3)
+            }],
+            subtotal: amt,
+            vat_total: 0,
+            grand_total: amt,
+            total_discount: 0,
+            total_discount_amount: 0,
+            after_discount_amount: amt,
+            allItemSubtotal: amt,
+            is_deposit: 1,
+            action: 'SaveCashMemo'
+        };
+
+        $.post('/CashMemoController', payload)
+            .done(function(res) {
+                const d = (typeof res === 'string') ? JSON.parse(res) : res;
+                if (d && String(d.status).toLowerCase() === 'success') {
+                    const recNo = d.message || '';
+                    $('#cl_dep_generated_receipt_no').val(recNo);
+                    $('#cl_dep_receipt_no').val(recNo);
+                    $('#cl_dep_generated_no_badge').text(recNo);
+                    $('#cl_dep_success_banner').removeClass('d-none').addClass('d-flex');
+                    $btn.hide();
+                    refreshContractLedger(cid);
+                    refreshHostContractList();
+                    notifyLedger('Deposit ' + recNo + ' recorded.', 'success');
+                } else {
+                    $btn.prop('disabled', false).html('<i class="ri-check-double-line me-1"></i> Take Deposit');
+                    notifyLedger((d && d.message) || 'Failed to record deposit.', 'error');
+                }
+            })
+            .fail(function() {
+                $btn.prop('disabled', false).html('<i class="ri-check-double-line me-1"></i> Take Deposit');
+                notifyLedger('Network error recording deposit.', 'error');
             });
     });
 

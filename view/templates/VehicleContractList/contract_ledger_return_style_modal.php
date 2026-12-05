@@ -66,8 +66,13 @@
                   <i class="ri-receipt-line me-1"></i> Receipts (Generate Receipt)
                 </button>
               </li>
+              <li class="nav-item" role="presentation">
+                <button class="nav-link" id="cl-tab-deposit-btn" data-bs-toggle="tab" data-bs-target="#clTabDeposit" type="button" role="tab" aria-controls="clTabDeposit" aria-selected="false">
+                  <i class="ri-safe-2-line me-1"></i> Deposit (Take Deposit)
+                </button>
+              </li>
             </ul>
-            <span class="text-muted small fw-medium">Switch tabs to post charges or generate a receipt</span>
+            <span class="text-muted small fw-medium">Switch tabs to post charges, generate a receipt, or take a deposit</span>
           </div>
 
           <div class="card-body p-3">
@@ -213,7 +218,6 @@
                           <option value="OVERDUE CHARGES">OVERDUE CHARGES</option>
                           <option value="VIOLATION / FINE">VIOLATION / FINE</option>
                           <option value="OTHER FEES">OTHER FEES</option>
-                          <option value="ADVANCE / DEPOSIT">ADVANCE / DEPOSIT</option>
                         </select>
                         <button type="button" class="btn btn-outline-primary" id="cl_btn_add_payment_type" title="Add Payment Type">
                           <i class="ri-add-line"></i>
@@ -269,6 +273,88 @@
                   <div class="d-flex justify-content-end gap-2 mt-3 pt-2 border-top">
                     <button type="button" class="btn btn-primary btn-sm px-3" id="cl_rr_btn_generate">
                       <i class="ri-check-double-line me-1"></i> Generate Receipt
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- TAB 3: DEPOSIT (TAKE DEPOSIT FORM) -->
+              <div class="tab-pane fade" id="clTabDeposit" role="tabpanel" aria-labelledby="cl-tab-deposit-btn">
+                <input type="hidden" id="cl_dep_generated_receipt_no">
+
+                <div id="cl_dep_success_banner" class="alert alert-success d-none align-items-center justify-content-between flex-wrap gap-2 mb-3">
+                  <div>
+                    <i class="ri-checkbox-circle-fill me-1"></i>
+                    <strong>Deposit Recorded:</strong> <span id="cl_dep_generated_no_badge" class="badge bg-success ms-1"></span>
+                  </div>
+                  <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-primary" id="cl_dep_banner_print_btn">
+                      <i class="ri-printer-line me-1"></i> Print / Export PDF
+                    </button>
+                    <button type="button" class="btn btn-sm btn-success" id="cl_dep_banner_wa_btn">
+                      <i class="ri-whatsapp-line me-1"></i> Send to WhatsApp
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="cl_dep_new_btn">
+                      <i class="ri-add-line me-1"></i> New Deposit
+                    </button>
+                  </div>
+                </div>
+
+                <div class="p-3 rounded border mb-2" style="background-color: #f0fdf4; border-color: #bbf7d0 !important;">
+                  <div class="row g-2">
+                    <div class="col-md-6">
+                      <label class="form-label form-label-sm mb-1 fw-semibold">Deposit Receipt No.</label>
+                      <input type="text" id="cl_dep_receipt_no" class="form-control form-control-sm bg-white fw-bold text-success" value="Auto (Sequential)" readonly>
+                    </div>
+                    <div class="col-md-6">
+                      <label class="form-label form-label-sm mb-1 fw-semibold">Deposit Date</label>
+                      <input type="date" id="cl_dep_date" class="form-control form-control-sm" value="<?= date('Y-m-d') ?>">
+                    </div>
+
+                    <div class="col-md-3">
+                      <label class="form-label form-label-sm mb-1 fw-semibold">Deposit Type</label>
+                      <select id="cl_dep_type" class="form-select form-select-sm">
+                        <option value="SECURITY DEPOSIT" selected>SECURITY DEPOSIT</option>
+                        <option value="ADVANCE / DEPOSIT">ADVANCE / DEPOSIT</option>
+                        <option value="DAMAGE DEPOSIT">DAMAGE DEPOSIT</option>
+                      </select>
+                    </div>
+                    <div class="col-md-3">
+                      <label class="form-label form-label-sm mb-1 fw-semibold">Payment Mode</label>
+                      <select id="cl_dep_payment_mode" class="form-select form-select-sm">
+                        <option value="Cash" selected>CASH</option>
+                        <option value="Card">CARD</option>
+                        <option value="Bank Transfer">BANK TRANSFER</option>
+                        <option value="Benefit Pay">BENEFIT PAY</option>
+                        <option value="Cheque">CHEQUE</option>
+                      </select>
+                    </div>
+                    <div class="col-md-3">
+                      <label class="form-label form-label-sm mb-1 fw-semibold">Deposit Amount <span class="text-danger">*</span></label>
+                      <input type="number" step="0.001" min="0" id="cl_dep_amount" class="form-control form-control-sm fw-bold text-end" placeholder="0.000" style="background-color: #e6f9ed; border-color: #4ade80;">
+                    </div>
+                    <div class="col-md-3">
+                      <label class="form-label form-label-sm mb-1 fw-semibold">Note / Remarks</label>
+                      <input type="text" id="cl_dep_note" class="form-control form-control-sm" placeholder="Deposit remarks...">
+                    </div>
+
+                    <div class="col-md-4 cl-dep-cheque-field d-none">
+                      <label class="form-label form-label-sm mb-1 fw-semibold">Cheque No.</label>
+                      <input type="text" id="cl_dep_cheque_no" class="form-control form-control-sm" placeholder="Cheque No.">
+                    </div>
+                    <div class="col-md-4 cl-dep-cheque-field d-none">
+                      <label class="form-label form-label-sm mb-1 fw-semibold">Cheque Date</label>
+                      <input type="date" id="cl_dep_cheque_date" class="form-control form-control-sm">
+                    </div>
+                    <div class="col-md-4 cl-dep-cheque-field d-none">
+                      <label class="form-label form-label-sm mb-1 fw-semibold">Cheque Bank</label>
+                      <input type="text" id="cl_dep_cheque_bank" class="form-control form-control-sm" placeholder="Bank Name">
+                    </div>
+                  </div>
+
+                  <div class="d-flex justify-content-end gap-2 mt-3 pt-2 border-top">
+                    <button type="button" class="btn btn-success btn-sm px-3" id="cl_dep_btn_generate">
+                      <i class="ri-check-double-line me-1"></i> Take Deposit
                     </button>
                   </div>
                 </div>

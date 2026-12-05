@@ -369,13 +369,20 @@ class cashmemoController
                             $agreement_group_ref_no = $contractData['agreement_group_ref_no'];
                             $quotation_number  = $contractData['quotation_number'];
                         $itemSummary = !empty($this->cashmemo_notes) ? trim((string)$this->cashmemo_notes) : (!empty($this->items[0]['item_name']) ? trim((string)$this->items[0]['item_name']) : '');
-                        $ledger_des = 'Auto Post From Receipt ' . $cashmemoNo . ($itemSummary !== '' ? ' (' . $itemSummary . ')' : '');
+                        $isDeposit = !empty($_POST['is_deposit']) && (string)$_POST['is_deposit'] === '1';
+                        if ($isDeposit) {
+                            $ledger_des = 'Deposit Collected (Non-Balance) - Receipt ' . $cashmemoNo . ' | Amount: BHD ' . number_format((float)$this->after_discount_amount, 3, '.', '') . ($itemSummary !== '' ? ' (' . $itemSummary . ')' : '');
+                            $ledgerCreditAmt = '0.000';
+                        } else {
+                            $ledger_des = 'Auto Post From Receipt ' . $cashmemoNo . ($itemSummary !== '' ? ' (' . $itemSummary . ')' : '');
+                            $ledgerCreditAmt = $this->after_discount_amount;
+                        }
                              $sql_ledger = "INSERT INTO tbl_customer_ledger 
                                 (customer_code, quotation_no, booking_no, trans_date, cheque_date, trans_type, payment_method, debit, credit, ref_no, cheque_status, description, user_id, company_id,booking_ids,contract_ids,agreement_no) 
                                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, ?, ?, ?, ?, ?)";
-                        $params_ledger = [$this->customer_code, $quotation_number, $agreement_group_ref_no, $this->cashmemo_date, $this->cashmemo_cheque_date, $cashmemoNo, $this->cashmemo_payment_type, '0.000',  $this->after_discount_amount, $this->cashmemo_cheque_ref_no, $ledger_des, $this->storage_userid, $this->storage_company_id, $this->booking_ids, $this->contract_id, $this->agreement_no];
+                        $params_ledger = [$this->customer_code, $quotation_number, $agreement_group_ref_no, $this->cashmemo_date, $this->cashmemo_cheque_date, $cashmemoNo, $this->cashmemo_payment_type, '0.000', $ledgerCreditAmt, $this->cashmemo_cheque_ref_no, $ledger_des, $this->storage_userid, $this->storage_company_id, $this->booking_ids, $this->contract_id, $this->agreement_no];
                          $this->varPDOModelObj->AddToTable($sql_ledger, $params_ledger);
-                         if((float)$this->vat_total > 0)
+                         if(!$isDeposit && (float)$this->vat_total > 0)
                          
                          {
                              $vat_ledger_des='VAT Auto Post From Receipt '.$cashmemoNo;
@@ -547,13 +554,13 @@ class cashmemoController
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
                 $cnt = (int)$pdo->query("SELECT COUNT(*) FROM tbl_receipt_payment_types")->fetchColumn();
                 if ($cnt === 0) {
-                    $defaults = ['RENT', 'FULL SETTLEMENT', 'OVERDUE CHARGES', 'VIOLATION / FINE', 'OTHER FEES', 'ADVANCE / DEPOSIT'];
+                    $defaults = ['RENT', 'FULL SETTLEMENT', 'OVERDUE CHARGES', 'VIOLATION / FINE', 'OTHER FEES'];
                     $ins = $pdo->prepare("INSERT IGNORE INTO tbl_receipt_payment_types (type_name) VALUES (?)");
                     foreach ($defaults as $d) {
                         $ins->execute([$d]);
                     }
                 }
-                $rows = $pdo->query("SELECT id, type_name FROM tbl_receipt_payment_types WHERE status = 'Active' ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
+                $rows = $pdo->query("SELECT id, type_name FROM tbl_receipt_payment_types WHERE status = 'Active' AND UPPER(type_name) NOT LIKE '%DEPOSIT%' ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
                 echo json_encode(['status' => 'Success', 'data' => $rows]);
                 break;
 

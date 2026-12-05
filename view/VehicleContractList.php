@@ -276,7 +276,7 @@ html, body {
               <?php include('templates/VehicleContractList/otp_verify_modal.php'); ?>
               <?php include('templates/VehicleContractList/otp_submit_modal.php'); ?>
                <?php include('templates/VehicleContractList/view_contract_details_modal.php'); ?>
-                <?php include('templates/VehicleContractList/contract_ledger_modal.php'); ?>
+                <?php include('templates/VehicleContractList/contract_ledger_return_style_modal.php'); ?>
                 <?php include('templates/VehicleContractList/contract_ledger_supporting_modals.php'); ?>
                 <?php include('templates/VehicleStatus/vehicleInfoModal.php'); ?>
                 <?php include('templates/vehicles/vehicle_profile_modal.php'); ?>
@@ -316,6 +316,7 @@ html, body {
     <!-- build:js assets/vendor/js/theme.js  -->
     <?php include('templates/scripts.php'); ?>
     <script src="../assets/vendor/libs/bs-stepper/bs-stepper.js"></script>
+<script src="<?= $_ENV['BASE_URL'] ?>httpdocs/user_js/contract_ledger_return_style.js"></script>
 
     <!-- endbuild -->
 
@@ -6408,6 +6409,10 @@ $(document).on('click', '#contractTable .contract_ledger', function (e) {
 });
 
 function opencontractLedgerModal(id,vehicleid,customer_code,model_ids) {
+    if (typeof window.openReturnStyleContractLedger === 'function') {
+        window.openReturnStyleContractLedger(id);
+        return;
+    }
 
     $.ajax({
         url: '/ContractListController',
@@ -8607,6 +8612,7 @@ $(document).on('click', '.btn-modal-print-receipt', function () {
 });
 </script>
 <script src="../assets/vendor/libs/bs-stepper/bs-stepper.js"></script>
+<script src="<?= $_ENV['BASE_URL'] ?>httpdocs/user_js/contract_ledger_return_style.js"></script>
    
   </body>
   

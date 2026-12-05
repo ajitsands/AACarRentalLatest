@@ -4,7 +4,7 @@
 
       <!-- HEADER -->
       <div class="modal-header custom-modal-header">
-        <h5 class="modal-title mb-0">Generate Non-Revenue Ticket</h5>
+        <h5 class="modal-title mb-0">Staff Use Allocation</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
 
@@ -34,7 +34,7 @@
             <div class="card-header d-flex justify-content-between align-items-center bg-primary text-white">
                 <div>
                     <i class="ri-file-list-3-line me-2"></i>
-                    <strong>Non-Revenue ticket details for selected vehicle(s)</strong>
+                    <strong>Staff Use Allocation details for selected vehicle(s)</strong>
                 </div>
 
                

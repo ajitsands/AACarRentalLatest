@@ -591,10 +591,12 @@ class CustomerLedgerController
 
             $sql = "SELECT l.*,
                            COALESCE(NULLIF(l.agreement_no, ''), vc.agreement_no, '') AS agreement_no,
+                           COALESCE(cm.after_discount_amount, cm.grand_total, 0) AS cashmemo_amount,
                            b.bank_name, b.account_no,
                            cb.bank_name as company_bank_name, cb.account_no as company_account_no
                     FROM tbl_customer_ledger l 
                     LEFT JOIN tbl_vehicle_rentout_contracts vc ON vc.ids = l.contract_ids
+                    LEFT JOIN cashmemo cm ON cm.cashmemo_no = l.trans_type
                     LEFT JOIN tbl_banks b ON l.bank_id = b.ids 
                     LEFT JOIN tbl_banks cb ON l.company_bank_id = cb.ids 
                     WHERE ($whereCust) $whereComp
@@ -638,10 +640,12 @@ class CustomerLedgerController
             $pdo = $this->varPDOModelObj->varDBPDO;
             $sql = "SELECT l.*,
                            COALESCE(NULLIF(l.agreement_no, ''), vc.agreement_no, '') AS agreement_no,
+                           COALESCE(cm.after_discount_amount, cm.grand_total, 0) AS cashmemo_amount,
                            b.bank_name, b.account_no,
                            cb.bank_name as company_bank_name, cb.account_no as company_account_no
                     FROM tbl_customer_ledger l 
                     LEFT JOIN tbl_vehicle_rentout_contracts vc ON vc.ids = l.contract_ids
+                    LEFT JOIN cashmemo cm ON cm.cashmemo_no = l.trans_type
                     LEFT JOIN tbl_banks b ON l.bank_id = b.ids 
                     LEFT JOIN tbl_banks cb ON l.company_bank_id = cb.ids 
                     WHERE l.contract_ids = ? 

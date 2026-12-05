@@ -4,7 +4,7 @@
 
       <!-- HEADER -->
       <div class="modal-header custom-modal-header">
-        <h5 class="modal-title mb-0">Generate Non-Revenue Ticket</h5>
+        <h5 class="modal-title mb-0">Staff Use Allocation</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
 
@@ -173,7 +173,7 @@
       <div class="modal-footer">
         <button class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
         <button class="btn btn-primary" id="confirmnrtBtn">
-         Generate Non-Revenue Ticket
+         Generate Staff Use Allocation
         </button>
       </div>
 
