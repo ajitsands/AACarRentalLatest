@@ -79,6 +79,9 @@ class CustomerController
             FROM customer_details";
         $stmt = $this->varPDOModelObj->selectexecuteQuery($sql);
         $row = $stmt ? $stmt->fetch(PDO::FETCH_ASSOC) : null;
+        if ($stmt) {
+            $stmt->closeCursor();
+        }
         return $row['next_customer_code'] ?? 'C0001';
     }
 
@@ -156,7 +159,13 @@ class CustomerController
                     } catch (PDOException $ex) {
                         if ($ex->getCode() === '23000') {
                             // Refresh MySQL 8 information_schema AUTO_INCREMENT cache for trg_customer_id if present
-                            try { $pdo->exec("ANALYZE TABLE customer_details"); } catch (Throwable $ignore) {}
+                            try {
+                                $aStmt = $pdo->query("ANALYZE TABLE customer_details");
+                                if ($aStmt) {
+                                    $aStmt->fetchAll();
+                                    $aStmt->closeCursor();
+                                }
+                            } catch (Throwable $ignore) {}
                             $this->params[0][0] = $this->generateNextCustomerCode();
                             $stmt->execute($this->params[0]);
                         } else {
@@ -167,6 +176,7 @@ class CustomerController
                     $idStmt = $pdo->prepare("SELECT customer_id FROM customer_details WHERE ids = ?");
                     $idStmt->execute([$lastId]);
                     $customer_id = $idStmt->fetchColumn() ?: $this->params[0][0];
+                    $idStmt->closeCursor();
 
                     Logger::ActivityLog('Action', "AddNewCustomer", ['CustomerController: AddNewCustomer', "Customer ID : " . $customer_id]);
                     echo json_encode([
