@@ -177,6 +177,7 @@
 
                         if (missing.length > 0) {
                             jqXHR.abort();
+                            jQuery('#btn_add_new_customer').prop('disabled', false).text('Add');
                             if (firstBadEl) firstBadEl.focus();
                             const msg = 'Please fill in the required fields: ' + missing.join(', ');
                             if (typeof Swal !== 'undefined') {
