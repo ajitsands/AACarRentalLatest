@@ -6,7 +6,7 @@ class CustomerController
     var $varPDOModelObj;
     public $actionevents, $json, $client_json, $status, $ids;
     public $customer_name, $customer_type, $telephone, $email, $cprcr, $cprexpiryDate, $attention, $address, $company_id, $params = [];
-    public $nationality, $license_no, $license_issue_place, $license_expiry_date, $phone_1, $phone_2, $fax_no, $website, $vat_reg_no, $is_blacklisted, $blacklist_description, $customer_account_id;
+    public $nationality, $license_no, $license_issue_place, $license_expiry_date, $phone_1, $phone_2, $fax_no, $website, $vat_reg_no, $is_blacklisted, $blacklist_description, $customer_account_id, $user_id;
 
     function __construct()
     {
@@ -62,15 +62,34 @@ class CustomerController
         $this->client_json = isset($data['clientsDoc']) ? json_encode($data['clientsDoc']) : json_encode([]);
         $this->actionevents = $data['action'] ?? null;
         $this->company_id = $_SESSION['company_id'] ?? 1;
+        $this->user_id = $_SESSION['user_id'] ?? null;
+    }
+
+    private function generateNextCustomerCode()
+    {
+        $sql = "
+            SELECT CONCAT(
+                'C',
+                LPAD(
+                    IFNULL(MAX(CAST(SUBSTRING(customer_id, 2) AS UNSIGNED)), 0) + 1,
+                    4,
+                    '0'
+                )
+            ) AS next_customer_code
+            FROM customer_details";
+        $stmt = $this->varPDOModelObj->selectexecuteQuery($sql);
+        $row = $stmt ? $stmt->fetch(PDO::FETCH_ASSOC) : null;
+        return $row['next_customer_code'] ?? 'C0001';
     }
 
     function SQLArray()
     {
         $array = array();
         $array[0] = "INSERT INTO customer_details 
-                    (customer_name, customer_type, customer_account_id, customer_mobile, customer_email, customer_addr, customer_attn, customer_cr_cpr, cpr_expiry_date, nationality, license_no, license_issue_place, license_expiry_date, phone_1, phone_2, fax_no, website, vat_reg_no, status, is_blacklisted, blacklist_description, client_docs, company_id)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                    (customer_id, customer_name, customer_type, customer_account_id, customer_mobile, customer_email, customer_addr, customer_attn, customer_cr_cpr, cpr_expiry_date, nationality, license_no, license_issue_place, license_expiry_date, phone_1, phone_2, fax_no, website, vat_reg_no, status, is_blacklisted, blacklist_description, client_docs, company_id, register_date, created_by)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         $this->params[0] = [
+            null,
             $this->customer_name,
             $this->customer_type,
             $this->customer_account_id,
@@ -93,7 +112,9 @@ class CustomerController
             $this->is_blacklisted,
             $this->blacklist_description,
             $this->client_json,
-            $this->company_id
+            $this->company_id,
+            date('Y-m-d H:i:s'),
+            $this->user_id
         ];
         return $array;
     }
@@ -122,7 +143,8 @@ class CustomerController
                     ]);
                     break;
                 }
-                if (count($this->params[0]) !== 23) {
+                $this->params[0][0] = $this->generateNextCustomerCode();
+                if (count($this->params[0]) !== 26) {
                     throw new Exception("Parameter count mismatch: " . count($this->params[0]));
                 }
                 $this->ReturnData = $this->varPDOModelObj->AddToTableAndReturnSpecifiedColumn($var[0], 'customer_id', 'customer_details', $this->params[0]);
