@@ -948,6 +948,10 @@ $('#cprexpiryDate').on('input', function () {
                 setupDropdown('dropdownContent', 'error', svgError + "Please select the customer account", 'click');
                 return false;
             }
+            if (!$('#nationality').val()) {
+                setupDropdown('dropdownContent', 'error', svgError + "Please select the nationality", 'click');
+                return false;
+            }
             let today = new Date();
             //let licenseexpiryDate = new Date($('#licenseexpiryDate').val());
             let cprexpiryDate = new Date($('#cprexpiryDate').val());

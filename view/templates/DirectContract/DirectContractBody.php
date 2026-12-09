@@ -77,7 +77,7 @@ $isMultiCompany = count($allowedCompanies) > 1;
               <!-- DIRECT BOOKING SECTION -->
               <div id="directSection">
                 <div class="card mb-0 shadow-none border">
-                  <div class="card-header py-2 px-3 fw-semibold bg-lighter">Search Customer</div>
+                  <div class="card-header py-2 px-3 fw-semibold bg-lighter">Search Customer <span class="text-danger">*</span></div>
                   <div class="card-body p-3">
                     <div class="d-flex align-items-stretch gap-2">
                       <div class="form-floating form-floating-outline flex-grow-1">
@@ -126,7 +126,7 @@ $isMultiCompany = count($allowedCompanies) > 1;
                       <input type="text" class="form-control form-control-sm" id="customercprcr" placeholder="ID - CPR Number">
                     </div>
                     <div class="col-12 col-md-4">
-                      <label class="form-label small mb-1">Customer Name</label>
+                      <label class="form-label small mb-1">Customer Name <span class="text-danger">*</span></label>
                       <input type="text" class="form-control form-control-sm" id="customerName" placeholder="Customer Name" readonly>
                     </div>
                     <div class="col-12 col-md-4">
@@ -195,16 +195,16 @@ $isMultiCompany = count($allowedCompanies) > 1;
               <div id="dropdownContainer" class="w-100"></div>
             </div>
             <div class="col-12 col-md-4">
-              <label class="form-label small mb-1">From Date</label>
+              <label class="form-label small mb-1">From Date <span class="text-danger">*</span></label>
               <input type="text" class="from_datetime form-control form-control-sm watch-field datetime_col" placeholder="DD-MM-YYYY HH:mm" maxlength="16">
             </div>
             <div class="col-12 col-md-4">
-              <label class="form-label small mb-1">To Date</label>
+              <label class="form-label small mb-1">To Date <span class="text-danger">*</span></label>
               <input type="text" class="to_datetime form-control form-control-sm watch-field datetime_col" placeholder="DD-MM-YYYY HH:mm" maxlength="16">
             </div>
 
             <div class="col-6 col-md-3">
-              <label class="form-label small mb-1">Type</label>
+              <label class="form-label small mb-1">Type <span class="text-danger">*</span></label>
               <select class="rate_type form-control form-control-sm watch-field">
                 <option value="0">Select</option>
                 <option value="hour">Hourly</option>
@@ -215,7 +215,7 @@ $isMultiCompany = count($allowedCompanies) > 1;
             </div>
 
             <div class="col-6 col-md-3">
-              <label class="form-label small mb-1">Service</label>
+              <label class="form-label small mb-1">Service <span class="text-danger">*</span></label>
               <select class="service form-control form-control-sm watch-field">
                 <option value="0">Select Service</option>
                 <option value="1" data-id="10">Rental Without Driver</option>
@@ -224,12 +224,12 @@ $isMultiCompany = count($allowedCompanies) > 1;
             </div>
 
             <div class="col-4 col-md-2">
-              <label class="form-label small mb-1">Duration</label>
+              <label class="form-label small mb-1">Duration <span class="text-danger">*</span></label>
               <input type="number" class="duration nav form-control form-control-sm" value="0">
             </div>
 
             <div class="col-4 col-md-2">
-              <label class="form-label small mb-1">Unit Price</label>
+              <label class="form-label small mb-1">Unit Price <span class="text-danger">*</span></label>
               <div style="position:relative;">
                 <span class="min-price-text badge bg-danger" style="position:absolute; top:-8px; right:8px; font-size:10px; z-index:2;">Min: 0.000</span>
                 <input type="number" class="price nav form-control form-control-sm" value="0" style="padding-top:12px;">

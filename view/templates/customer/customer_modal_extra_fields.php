@@ -116,6 +116,17 @@
                 });
             })
             .catch(() => {});
+        jQuery(document).on('hidden.bs.modal', '#QtnAddNewCustomerModal', function() {
+            const $modal = jQuery(this);
+            $modal.find('input[type="text"], input[type="email"], input[type="date"], textarea').val('');
+            $modal.find('select').prop('selectedIndex', 0);
+            $modal.find('input[type="checkbox"]').prop('checked', false);
+            $modal.find('.is-invalid').removeClass('is-invalid');
+            jQuery('#rentalCarImages').empty();
+            if (typeof bookingMaster !== 'undefined' && bookingMaster && Array.isArray(bookingMaster.vehicles)) {
+                bookingMaster = { vehicles: [] };
+            }
+        });
         jQuery(document).on('input change', '#QtnAddNewCustomerModal input, #QtnAddNewCustomerModal select, #QtnAddNewCustomerModal textarea', function() {
             jQuery(this).removeClass('is-invalid');
         });
@@ -171,7 +182,7 @@
                             if (typeof Swal !== 'undefined') {
                                 Swal.fire({ icon: 'warning', title: 'Validation Required', text: msg, confirmButtonColor: '#1b3d94' });
                             } else if (typeof setupDropdown === 'function') {
-                                setupDropdown('dropdownContent', 'danger', (typeof svgDanger !== 'undefined' ? svgDanger : '') + msg, 'click');
+                                setupDropdown('dropdownContent', 'error', (typeof svgError !== 'undefined' ? svgError : '') + msg, 'click');
                             } else {
                                 alert(msg);
                             }

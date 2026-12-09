@@ -725,6 +725,9 @@ function calculateTotals() {
         clientsDoc: [] 
     };
 
+    const $btn = $('#btn_add_new_customer');
+    $btn.prop('disabled', true).text('Adding...');
+
     $.ajax({
         url: "/SaveCustomerDetails",
         type: "POST",
@@ -748,20 +751,24 @@ function calculateTotals() {
             } else {
                 setupDropdown(
                     'dropdownContent',
-                    'danger',
-                    svgDanger + res.message,
+                    'error',
+                    svgError + (res.message || 'Failed to save customer'),
                     'click'
                 );
             }
     
         },
-        error: function() {
+        error: function(jqXHR, textStatus) {
+            if (textStatus === 'abort') return;
             setupDropdown(
                 'dropdownContent',
-                'danger',
-                svgDanger + ' Error saving customer',
+                'error',
+                svgError + ' Error saving customer',
                 'click'
             );
+        },
+        complete: function() {
+            $btn.prop('disabled', false).text('Add');
         }
     });
     }

@@ -201,7 +201,7 @@ include ROOT_PATH . '/view/envinclude.php';
                     resetForm();
                     loadAccounts();
                 } else {
-                    setupDropdown('dropdownContent', 'danger', svgDanger + (res.message || 'Failed'), 'click');
+                    setupDropdown('dropdownContent', 'error', svgError + (res.message || 'Failed'), 'click');
                 }
             });
         });

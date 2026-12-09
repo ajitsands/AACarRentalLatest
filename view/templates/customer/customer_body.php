@@ -26,7 +26,7 @@
                                 <option value="Corporate">Corporate</option>
                                 <option value="Agency">Agency</option>
                               </select>
-                              <label for="customer_type_onmodal" class="form-label">Customer Type *</label>
+                              <label for="customer_type_onmodal" class="form-label">Customer Type <span class="text-danger">*</span></label>
                             </div>
                           </div>
 
@@ -35,14 +35,14 @@
                               <select id="customer_account_id" name="customer_account_id" class="form-select form-select-sm">
                                 <option value="">Select Customer Account</option>
                               </select>
-                              <label for="customer_account_id" class="form-label">Customer Account *</label>
+                              <label for="customer_account_id" class="form-label">Customer Account <span class="text-danger">*</span></label>
                             </div>
                           </div>
                         
                           <div class="col-12 col-md-6 col-lg-4">
                             <div class="form-floating form-floating-outline mb-5">
                               <input type="text" class="form-control" id="customerName" placeholder="Name" name="customerName">
-                              <label for="customerName">Name *</label>
+                              <label for="customerName">Name <span class="text-danger">*</span></label>
                             </div>
                           </div>
                         
@@ -50,7 +50,7 @@
                           <div class="col-12 col-md-6 col-lg-4">
                             <div class="form-floating form-floating-outline mb-5">
                               <input type="tel" class="form-control" id="ContactNumber" name="ContactNumber" placeholder="Contact Number" pattern="[0-9]{8,15}" >
-                              <label for="ContactNumber">Contact Number *</label>
+                              <label for="ContactNumber">Contact Number <span class="text-danger">*</span></label>
                             </div>
                           </div>
                         
@@ -58,21 +58,21 @@
                           <div class="col-12 col-md-6 col-lg-4">
                             <div class="form-floating form-floating-outline mb-5">
                               <input type="text" class="form-control" id="emailId" name="emailId" placeholder="Email Id">
-                              <label for="emailId">Email Id</label>
+                              <label for="emailId">Email Id <span class="text-danger">*</span></label>
                             </div>
                           </div>
                           
                           <div class="col-12 col-md-6 col-lg-4">
                             <div class="form-floating form-floating-outline mb-5">
                               <input type="text" class="form-control" id="cprno" name="cprno" placeholder="ID Number / CPR No.">
-                              <label for="cprno">ID Number (CR/CPR No.) *</label>
+                              <label for="cprno">ID Number (CR/CPR No.) <span class="text-danger">*</span></label>
                             </div>
                           </div>
                         
                          <div class="col-12 col-md-6 col-lg-4">
                             <div class="form-floating form-floating-outline mb-5">
                               <input type="date" class="form-control" id="cprexpiryDate" placeholder="dd-mm-yyyy" name="cprexpiryDate" aria-label="CPR Expiry Date">
-                                <label for="cprexpiryDate">CR/CPR Expiry Date</label>
+                                <label for="cprexpiryDate">CR/CPR Expiry Date <span class="text-danger">*</span></label>
                             </div>
                           </div>
 
@@ -98,7 +98,7 @@
                                 <option value="USA">USA</option>
                                 <option value="Other">Other</option>
                               </select>
-                              <label for="nationality">Nationality *</label>
+                              <label for="nationality">Nationality <span class="text-danger">*</span></label>
                             </div>
                           </div>
 

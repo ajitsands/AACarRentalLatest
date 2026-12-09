@@ -750,8 +750,20 @@ $('#selectCustomerFromSelect2').on('select2:clear', function () {
     $('#customer_code, #customerName, #customerPhone, #customerTelephone, #customerEmail, #customerAddress, #customerAttention, #customercprcr, #customerNationality, #customerLicenseNo, #customerLicenseIssuePlace, #customerLicenseExpiry, #customerAccountId').val('');
 }); 
 
+function resetAddCustomerModal() {
+    const $modal = $('#QtnAddNewCustomerModal');
+    $modal.find('input[type="text"], input[type="email"], input[type="date"], textarea').val('');
+    $modal.find('select').prop('selectedIndex', 0);
+    $modal.find('input[type="checkbox"]').prop('checked', false);
+    $modal.find('.is-invalid').removeClass('is-invalid');
+    $('#rentalCarImages').empty();
+    if (typeof bookingMaster !== 'undefined') {
+        bookingMaster = { vehicles: [] };
+    }
+}
+
 $('#addCustomerBtn').click(function () {
-       
+        resetAddCustomerModal();
         $('#QtnAddNewCustomerModal').modal('show');
   });
  function saveCustomer(action)
@@ -769,6 +781,9 @@ $('#addCustomerBtn').click(function () {
         clientsDoc: typeof bookingMaster !== 'undefined' ? bookingMaster : [] 
     };
 
+    const $btn = $('#btn_add_new_customer');
+    $btn.prop('disabled', true).text('Adding...');
+
     $.ajax({
         url: "/SaveCustomerDetails",
         type: "POST",
@@ -785,9 +800,31 @@ $('#addCustomerBtn').click(function () {
                     svgSuccess + ' Customer saved successfully',
                     'click'
                 );
-    
+
+                const isBlacklisted = $('#is_blacklisted_onmodal').is(':checked');
+                const blacklistDesc = $('#blacklist_description_onmodal').val() || '';
+                const accId = $('#customer_account_id_onmodal').val() || '';
+                const accText = $('#customer_account_id_onmodal option:selected').text() || '';
+                const tel1 = $('#phone_1_onmodal').val() || '';
+                const nat = $('#nationality_onmodal').val() || '';
+                const licNo = $('#license_no_onmodal').val() || '';
+                const licPlace = $('#license_issue_place_onmodal').val() || '';
+                const licExp = $('#license_expiry_date_onmodal').val() || '';
+
                 $("#QtnAddNewCustomerModal").modal("hide");
-                
+                resetAddCustomerModal();
+
+                if (isBlacklisted) {
+                    window.__selectedCustomerBlacklisted = true;
+                    $('#selectCustomerFromSelect2').val(null).trigger('change');
+                    $('#customer_code, #customerName, #customerPhone, #customerTelephone, #customerEmail, #customerAddress, #customerAttention, #customercprcr, #customerNationality, #customerLicenseNo, #customerLicenseIssuePlace, #customerLicenseExpiry, #customerAccountId').val('');
+                    setupDropdown('dropdownContent', 'error', svgError + 'Customer saved as Blacklisted and cannot be selected for contract creation.' + (blacklistDesc ? ' Remarks: ' + blacklistDesc : ''), 'click');
+                    return;
+                }
+
+                window.__selectedCustomerBlacklisted = false;
+                $('#blacklistedCustomerAlert').remove();
+
                 // Auto-select the new customer in the dropdown
                 let newOption = new Option(customerData.customer_name, res.customerId, true, true);
                 $('#selectCustomerFromSelect2').append(newOption).trigger('change');
@@ -796,34 +833,41 @@ $('#addCustomerBtn').click(function () {
                 $('#customer_code').val(res.customerId || '');
                 $('#customerName').val(customerData.customer_name || '');
                 $('#customerPhone').val(customerData.telephone || '');
-                $('#customerTelephone').val($('#phone_1_onmodal').val() || '');
+                $('#customerTelephone').val(tel1);
                 $('#customerEmail').val(customerData.email || '');
                 $('#customerAddress').val(customerData.address || '');
                 $('#customerAttention').val(customerData.attention || '');
                 $('#customercprcr').val(customerData.cprcr || '');
-                $('#customerNationality').val($('#nationality_onmodal').val() || '');
-                $('#customerLicenseNo').val($('#license_no_onmodal').val() || '');
-                $('#customerLicenseIssuePlace').val($('#license_issue_place_onmodal').val() || '');
-                $('#customerLicenseExpiry').val($('#license_expiry_date_onmodal').val() || '');
-                $('#customerAccountId').val($('#customer_account_id_onmodal').val() || '');
+                $('#customerNationality').val(nat);
+                $('#customerLicenseNo').val(licNo);
+                $('#customerLicenseIssuePlace').val(licPlace);
+                $('#customerLicenseExpiry').val(licExp);
+                if (accId && $('#customerAccountId option[value="' + accId + '"]').length === 0 && accText) {
+                    $('#customerAccountId').append($('<option>', { value: accId, text: accText }));
+                }
+                $('#customerAccountId').val(accId);
     
             } else {
                 setupDropdown(
                     'dropdownContent',
-                    'danger',
-                    svgDanger + res.message,
+                    'error',
+                    svgError + (res.message || 'Failed to save customer'),
                     'click'
                 );
             }
     
         },
-        error: function() {
+        error: function(jqXHR, textStatus) {
+            if (textStatus === 'abort') return;
             setupDropdown(
                 'dropdownContent',
-                'danger',
-                svgDanger + ' Error saving customer',
+                'error',
+                svgError + ' Error saving customer',
                 'click'
             );
+        },
+        complete: function() {
+            $btn.prop('disabled', false).text('Add');
         }
     });
     }

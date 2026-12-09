@@ -649,6 +649,9 @@ $('#addCustomerBtn').click(function () {
         clientsDoc: [] 
     };
 
+    const $btn = $('#btn_add_new_customer');
+    $btn.prop('disabled', true).text('Adding...');
+
     $.ajax({
         url: "/SaveCustomerDetails",
         type: "POST",
@@ -665,8 +668,25 @@ $('#addCustomerBtn').click(function () {
                     svgSuccess + ' Customer saved successfully',
                     'click'
                 );
-    
+
+                const isBlacklisted = $('#is_blacklisted_onmodal').is(':checked');
+                const blacklistDesc = $('#blacklist_description_onmodal').val() || '';
+                const tel1 = $('#phone_1_onmodal').val() || '';
+                const nat = $('#nationality_onmodal').val() || '';
+                const licNo = $('#license_no_onmodal').val() || '';
+                const licPlace = $('#license_issue_place_onmodal').val() || '';
+                const licExp = $('#license_expiry_date_onmodal').val() || '';
+                const accId = $('#customer_account_id_onmodal').val() || '';
+
                 $("#QtnAddNewCustomerModal").modal("hide");
+
+                if (isBlacklisted) {
+                    window.__selectedCustomerBlacklisted = true;
+                    $('#selectCustomerFromSelect2').val(null).trigger('change');
+                    $('#customer_code, #customerName, #customerPhone, #customerTelephone, #customerEmail, #customerAddress, #customerAttention, #customercprcr, #customerNationality, #customerLicenseNo, #customerLicenseIssuePlace, #customerLicenseExpiry, #customerAccountId').val('');
+                    setupDropdown('dropdownContent', 'error', svgError + 'Customer saved as Blacklisted and cannot be selected.' + (blacklistDesc ? ' Remarks: ' + blacklistDesc : ''), 'click');
+                    return;
+                }
 
                 if (res.customerId) {
                     let newOption = new Option(customerData.customer_name, res.customerId, true, true);
@@ -674,36 +694,40 @@ $('#addCustomerBtn').click(function () {
                     $('#customer_code').val(res.customerId || '');
                     $('#customerName').val(customerData.customer_name || '');
                     $('#customerPhone').val(customerData.telephone || '');
-                    $('#customerTelephone').val($('#phone_1_onmodal').val() || '');
+                    $('#customerTelephone').val(tel1);
                     $('#customerEmail').val(customerData.email || '');
                     $('#customerAddress').val(customerData.address || '');
                     $('#customerAttention').val(customerData.attention || '');
                     $('#customercprcr').val(customerData.cprcr || '');
-                    $('#customerNationality').val($('#nationality_onmodal').val() || '');
-                    $('#customerLicenseNo').val($('#license_no_onmodal').val() || '');
-                    $('#customerLicenseIssuePlace').val($('#license_issue_place_onmodal').val() || '');
-                    $('#customerLicenseExpiry').val($('#license_expiry_date_onmodal').val() || '');
-                    $('#customerAccountId').val($('#customer_account_id_onmodal').val() || '');
+                    $('#customerNationality').val(nat);
+                    $('#customerLicenseNo').val(licNo);
+                    $('#customerLicenseIssuePlace').val(licPlace);
+                    $('#customerLicenseExpiry').val(licExp);
+                    $('#customerAccountId').val(accId);
                 }
     
     
             } else {
                 setupDropdown(
                     'dropdownContent',
-                    'danger',
-                    svgDanger + res.message,
+                    'error',
+                    svgError + (res.message || 'Failed to save customer'),
                     'click'
                 );
             }
     
         },
-        error: function() {
+        error: function(jqXHR, textStatus) {
+            if (textStatus === 'abort') return;
             setupDropdown(
                 'dropdownContent',
-                'danger',
-                svgDanger + ' Error saving customer',
+                'error',
+                svgError + ' Error saving customer',
                 'click'
             );
+        },
+        complete: function() {
+            $btn.prop('disabled', false).text('Add');
         }
     });
     }
