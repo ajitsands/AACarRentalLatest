@@ -147,24 +147,38 @@ class CustomerController
                 if (count($this->params[0]) !== 26) {
                     throw new Exception("Parameter count mismatch: " . count($this->params[0]));
                 }
-                $this->ReturnData = $this->varPDOModelObj->AddToTableAndReturnSpecifiedColumn($var[0], 'customer_id', 'customer_details', $this->params[0]);
-                $ReturnArr = json_decode($this->ReturnData, true);
-                if (isset($ReturnArr['status']) && $ReturnArr['status'] === true) {
-                    $customer_id = json_decode(
-                        $ReturnArr['data']['return_customer_id_value'],
-                        true
-                    )['data'][0]['customer_id'] ?? null;
-    
+                try {
+                    $pdo = $this->varPDOModelObj->varDBPDO;
+                    $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+                    $stmt = $pdo->prepare($var[0]);
+                    try {
+                        $stmt->execute($this->params[0]);
+                    } catch (PDOException $ex) {
+                        if ($ex->getCode() === '23000') {
+                            // Refresh MySQL 8 information_schema AUTO_INCREMENT cache for trg_customer_id if present
+                            try { $pdo->exec("ANALYZE TABLE customer_details"); } catch (Throwable $ignore) {}
+                            $this->params[0][0] = $this->generateNextCustomerCode();
+                            $stmt->execute($this->params[0]);
+                        } else {
+                            throw $ex;
+                        }
+                    }
+                    $lastId = $pdo->lastInsertId();
+                    $idStmt = $pdo->prepare("SELECT customer_id FROM customer_details WHERE ids = ?");
+                    $idStmt->execute([$lastId]);
+                    $customer_id = $idStmt->fetchColumn() ?: $this->params[0][0];
+
                     Logger::ActivityLog('Action', "AddNewCustomer", ['CustomerController: AddNewCustomer', "Customer ID : " . $customer_id]);
                     echo json_encode([
                         'status' => true,
                         'message' => "Customer Added Successfully",
                         'customerId' => $customer_id
                     ]);
-                } else {
+                } catch (PDOException $e) {
+                    Logger::dbError($e->getMessage(), $var[0], $this->params[0]);
                     echo json_encode([
                         'status' => false,
-                        'message' => $ReturnArr['message'] ?? "Failed to add customer"
+                        'message' => 'Failed to insert record: ' . $e->getMessage()
                     ]);
                 }
                 break;
