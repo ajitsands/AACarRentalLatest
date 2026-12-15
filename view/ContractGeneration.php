@@ -3356,29 +3356,42 @@ $('#termsTable').DataTable({
 
     processing: true,
     serverSide: false,
+    autoWidth: false,
 
     columns: [
         {
             data: null,
+            className: "text-center",
             render: function (data, type, row, meta) {
                 return meta.row + 1;
             },
             orderable: false
         },
 
-        { data: "t_c_name" },
+        {
+            data: "t_c_name",
+            render: function (data) {
+                return `<span class="fw-semibold">${$('<div>').text(data || '').html()}</span>`;
+            }
+        },
 
         {
             data: "terms_condition",
-            className: "description"
+            className: "description",
+            render: function (data) {
+                const plain = $.trim($('<div>').html(data || '').text());
+                const safe = $('<div>').text(plain).html();
+                return `<div class="terms-preview-text" title="${safe}">${safe || '-'}</div>`;
+            }
         },
         
         {
             data: null,
+            className: "text-center",
             render: function(data, type, row) {
                 let isChecked = row.is_default == '1' ? 'checked' : '';
                 return `
-                    <div class="form-check form-switch text-center">
+                    <div class="form-check form-switch d-flex justify-content-center m-0">
                         <input class="form-check-input term-default-switch" type="checkbox" role="switch" data-id="${row.ids}" ${isChecked}>
                     </div>
                 `;
@@ -3388,10 +3401,11 @@ $('#termsTable').DataTable({
 
         {
             data: null,
+            className: "text-center",
             render: function(data, type, row){
                 return `
                     <i class="ri ri-delete-bin-line text-danger deleteRowTermsCondition"
-                       style="cursor:pointer; font-size:1.5rem;"
+                       style="cursor:pointer; font-size:1.15rem;"
                        data-id="${row.ids}">
                     </i>
                 `;
@@ -3401,10 +3415,11 @@ $('#termsTable').DataTable({
 
         {
             data: null,
+            className: "text-center",
             render: function(data, type, row){
                 return `
                     <i class="ri ri-pencil-line text-primary editRowTermsCondition"
-                       style="cursor:pointer; font-size:1.5rem;"
+                       style="cursor:pointer; font-size:1.15rem;"
                        data-id="${row.ids}">
                     </i>
                 `;
