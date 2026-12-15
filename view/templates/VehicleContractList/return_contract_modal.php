@@ -200,7 +200,26 @@
                       <label class="form-label fw-bold text-dark mb-1" for="return_vehicle_date_in">
                         <i class="ri-calendar-check-line text-danger me-1"></i> Vehicle Return Date &amp; Time <span class="text-danger">*</span>
                       </label>
-                      <input type="datetime-local" id="return_vehicle_date_in" class="form-control border-danger fw-bold">
+                      <input type="datetime-local" id="return_vehicle_date_in" class="form-control border-danger fw-bold" readonly tabindex="-1" style="pointer-events: none; background-color: #f4f5f7;">
+                      <script>
+                        document.addEventListener('DOMContentLoaded', function () {
+                          function setCurrentReturnDateTime() {
+                            var el = document.getElementById('return_vehicle_date_in');
+                            if (!el) return;
+                            var now = new Date();
+                            now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+                            el.value = now.toISOString().slice(0, 16);
+                            if (window.jQuery) {
+                              window.jQuery(el).trigger('change');
+                            }
+                          }
+                          var modalEl = document.getElementById('ReturncontractModal');
+                          if (modalEl) {
+                            modalEl.addEventListener('show.bs.modal', setCurrentReturnDateTime);
+                          }
+                          setCurrentReturnDateTime();
+                        });
+                      </script>
                     </div>
                     <div class="col-12 col-md-7">
                       <div id="return_coverage_status_badge" class="pt-md-4">

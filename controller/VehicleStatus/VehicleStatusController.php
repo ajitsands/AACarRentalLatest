@@ -239,7 +239,7 @@ class VehicleStatusController
                 COUNT(*) AS model_count
             FROM tbl_vehicles v2
             WHERE 
-                v2.vehicle_number = ?
+                v2.vehicle_number LIKE CONCAT('%', TRIM(?), '%')
                 AND v2.company_id = ?
                 AND v2.vehicle_status = 'Available'
             GROUP BY v2.model_names
@@ -261,7 +261,7 @@ LEFT JOIN JSON_TABLE(
     )
 ) jt ON TRUE
 WHERE 
-    v.vehicle_number = ? 
+    v.vehicle_number LIKE CONCAT('%', TRIM(?), '%') 
     AND v.company_id = ? 
     AND v.vehicle_status = 'Available'
     GROUP BY v.ids
@@ -398,7 +398,7 @@ LEFT JOIN (
     WHERE 
         v3.company_id = ?
         AND v3.model_id = ?
-        AND v3.vehicle_status IN ('Available', 'Parking')
+        AND v3.vehicle_status = 'Available'
 
     GROUP BY v3.model_names
 ) mc 
@@ -407,7 +407,7 @@ LEFT JOIN (
 WHERE 
     v.company_id = ?
     AND v.model_id = ?
-    AND v.vehicle_status IN ('Available', 'Parking')
+    AND v.vehicle_status = 'Available'
 
 GROUP BY v.ids
 
@@ -557,7 +557,7 @@ LEFT JOIN (
 
     WHERE 
         v3.company_id = ?
-        AND v3.vehicle_status IN ('Available', 'Parking')
+        AND v3.vehicle_status = 'Available'
 
     GROUP BY v3.model_names
 ) mc 
@@ -565,7 +565,7 @@ LEFT JOIN (
 
 WHERE 
     v.company_id = ?
-    AND v.vehicle_status IN ('Available', 'Parking')
+    AND v.vehicle_status = 'Available'
 
 GROUP BY v.ids
 
@@ -652,7 +652,7 @@ IFNULL(MAX(CASE
             WHERE 
                 v2.company_id = ?
                 AND v2.vehicle_number LIKE CONCAT('%', ?, '%')
-                AND v2.vehicle_status IN ('Available', 'Parking')
+                AND v2.vehicle_status = 'Available'
 
             GROUP BY v2.model_names
         ) t
@@ -691,7 +691,7 @@ LEFT JOIN tbl_vehicle_bookings b
 
 WHERE 
     v.company_id = ?
-    AND v.vehicle_status IN ('Available', 'Parking')
+    AND v.vehicle_status = 'Available'
     AND v.vehicle_number LIKE CONCAT('%', ?, '%')
 
 GROUP BY v.ids
@@ -945,11 +945,40 @@ $this->params[9] = [
             $resultvehicle = json_decode($this->ReturnData, true);
 
 
-            if (!isset($resultvehicle['data']) || !is_array($resultvehicle['data'])) {
+            if (!isset($resultvehicle['data']) || !is_array($resultvehicle['data']) || count($resultvehicle['data']) === 0) {
+                $unavailable = [];
+                if (!empty($this->vehicleNumber) && $this->vehicleNumber !== 'NA' && $this->vehicleNumber !== '0') {
+                    $stmtUnavail = $this->varPDOModelObj->selectexecuteQuery(
+                        "SELECT ids, vehicle_number, model_id, model_names, vehicle_status FROM tbl_vehicles WHERE company_id = :cid AND vehicle_number LIKE CONCAT('%', :vno, '%') AND vehicle_status != 'Available' LIMIT 5",
+                        [':cid' => $this->company_id, ':vno' => trim($this->vehicleNumber)]
+                    );
+                    if ($stmtUnavail) {
+                        $unavailable = $stmtUnavail->fetchAll(PDO::FETCH_ASSOC) ?: [];
+                    }
+                }
+                if (!empty($unavailable)) {
+                    $itemsHtml = '';
+                    $msgParts = [];
+                    foreach ($unavailable as $uv) {
+                        $vNo = htmlspecialchars($uv['vehicle_number'] ?? '');
+                        $mName = htmlspecialchars($uv['model_names'] ?? '');
+                        $vStat = htmlspecialchars($uv['vehicle_status'] ?? 'Unknown');
+                        $itemsHtml .= "<div class=\"mt-1\">Car <strong>#{$vNo}</strong>" . ($mName ? " ({$mName})" : "") . " is currently <span class=\"badge bg-danger\">{$vStat}</span> and cannot be selected.</div>";
+                        $msgParts[] = "Car #{$vNo}" . ($mName ? " ({$mName})" : "") . " is currently {$vStat}";
+                    }
+                    echo json_encode([
+                        'status' => false,
+                        'message' => implode('; ', $msgParts),
+                        'unavailable_vehicles' => $unavailable,
+                        'html' => '<div class="col-12"><div class="alert alert-danger py-3 mb-0"><i class="ri-error-warning-line me-1"></i><strong>Vehicle Not Available for Contract:</strong>' . $itemsHtml . '</div></div>',
+                        'summary' => null
+                    ]);
+                    exit;
+                }
                 echo json_encode([
                     'status' => false,
-                    'message' => 'No data found',
-                    'html' => '',
+                    'message' => 'No Available Vehicle Found',
+                    'html' => '<div class="col-12"><div class="alert alert-warning text-center py-3 mb-0"><i class="ri-information-line me-1"></i>No Available Vehicle Found</div></div>',
                     'summary' => null
                 ]);
                 exit;
@@ -1135,9 +1164,36 @@ $this->params[9] = [
 
 
             if (!isset($resultvehicle['data']) || !is_array($resultvehicle['data']) || count($resultvehicle['data']) === 0) {
-                $emptyMsg = (!empty($this->modelId) && $this->modelId !== 'All' && $this->modelId !== '0')
-                    ? 'No Available or Parking vehicles found for the selected model.'
-                    : 'No Available or Parking vehicles found for the selected company.';
+                $unavailable = [];
+                if (!empty($this->vehicleNumber) && $this->vehicleNumber != 'NA' && $this->vehicleNumber != '0') {
+                    $stmtUnavail = $this->varPDOModelObj->selectexecuteQuery(
+                        "SELECT ids, vehicle_number, model_id, model_names, vehicle_status FROM tbl_vehicles WHERE company_id = :cid AND vehicle_number LIKE CONCAT('%', :vno, '%') AND vehicle_status != 'Available' LIMIT 5",
+                        [':cid' => $this->company_id, ':vno' => trim($this->vehicleNumber)]
+                    );
+                    if ($stmtUnavail) {
+                        $unavailable = $stmtUnavail->fetchAll(PDO::FETCH_ASSOC) ?: [];
+                    }
+                }
+                if (!empty($unavailable)) {
+                    $itemsHtml = '';
+                    $msgParts = [];
+                    foreach ($unavailable as $uv) {
+                        $vNo = htmlspecialchars($uv['vehicle_number'] ?? '');
+                        $mName = htmlspecialchars($uv['model_names'] ?? '');
+                        $vStat = htmlspecialchars($uv['vehicle_status'] ?? 'Unknown');
+                        $itemsHtml .= "<div class=\"mt-1\">Car <strong>#{$vNo}</strong>" . ($mName ? " ({$mName})" : "") . " is currently <span class=\"badge bg-danger\">{$vStat}</span> and cannot be selected.</div>";
+                        $msgParts[] = "Car #{$vNo}" . ($mName ? " ({$mName})" : "") . " is currently {$vStat}";
+                    }
+                    echo json_encode([
+                        'status' => true,
+                        'message' => implode('; ', $msgParts),
+                        'unavailable_vehicles' => $unavailable,
+                        'html' => '<div class="col-12"><div class="alert alert-danger py-3 mb-0"><i class="ri-error-warning-line me-1"></i><strong>Vehicle Not Available for Contract:</strong>' . $itemsHtml . '</div></div>',
+                        'summary' => null
+                    ]);
+                    exit;
+                }
+                $emptyMsg = 'No Available Vehicle Found';
                 echo json_encode([
                     'status' => true,
                     'message' => $emptyMsg,

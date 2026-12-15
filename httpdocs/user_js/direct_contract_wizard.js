@@ -632,25 +632,38 @@ function initTermsTable() {
         },
         processing: true,
         serverSide: false,
+        autoWidth: false,
         columns: [
             {
                 data: null,
+                className: "text-center",
                 render: function (data, type, row, meta) {
                     return meta.row + 1;
                 },
                 orderable: false
             },
-            { data: "t_c_name" },
+            {
+                data: "t_c_name",
+                render: function (data) {
+                    return `<span class="fw-semibold">${$('<div>').text(data || '').html()}</span>`;
+                }
+            },
             {
                 data: "terms_condition",
-                className: "description"
+                className: "description",
+                render: function (data) {
+                    const plain = $.trim($('<div>').html(data || '').text());
+                    const safe = $('<div>').text(plain).html();
+                    return `<div class="terms-preview-text" title="${safe}">${safe || '-'}</div>`;
+                }
             },
             {
                 data: null,
+                className: "text-center",
                 render: function(data, type, row) {
                     let isChecked = row.is_default == '1' ? 'checked' : '';
                     return `
-                        <div class="form-check form-switch text-center">
+                        <div class="form-check form-switch d-flex justify-content-center m-0">
                             <input class="form-check-input term-default-switch" type="checkbox" role="switch" data-id="${row.ids}" ${isChecked}>
                         </div>
                     `;
@@ -659,10 +672,11 @@ function initTermsTable() {
             },
             {
                 data: null,
+                className: "text-center",
                 render: function(data, type, row){
                     return `
                         <i class="ri ri-delete-bin-line text-danger deleteRowTermsCondition"
-                           style="cursor:pointer; font-size:1.5rem;"
+                           style="cursor:pointer; font-size:1.15rem;"
                            data-id="${row.ids}">
                         </i>
                     `;
@@ -671,10 +685,11 @@ function initTermsTable() {
             },
             {
                 data: null,
+                className: "text-center",
                 render: function(data, type, row){
                     return `
                         <i class="ri ri-pencil-line text-primary editRowTermsCondition"
-                           style="cursor:pointer; font-size:1.5rem;"
+                           style="cursor:pointer; font-size:1.15rem;"
                            data-id="${row.ids}">
                         </i>
                     `;
@@ -684,6 +699,12 @@ function initTermsTable() {
         ]
     });
 }
+
+$(document).on('shown.bs.modal', '#termsAndConditionModal', function () {
+    if ($.fn.DataTable.isDataTable('#termsTable')) {
+        $('#termsTable').DataTable().columns.adjust();
+    }
+});
 
 $(document).on('click', '#saveTermsAndConditions', function () {
     var laddaBtn = Ladda.create(document.querySelector('#saveTermsAndConditions'));
@@ -1174,6 +1195,22 @@ function submitDirectContracts(isRentout) {
                 const agrNo = (firstContract && firstContract.agreement_no) ? firstContract.agreement_no : '';
                 const custCode = (firstContract && firstContract.customer_code) ? firstContract.customer_code : (payload.customer_code || $('#customer_code').val() || '');
 
+                const openPrintAgreement = (agreementNo) => {
+                    if (!agreementNo) return;
+                    fetch('/controller/ajax_encrypt_contract.php?contract_no=' + encodeURIComponent($.trim(agreementNo)))
+                        .then(r => r.text())
+                        .then(token => {
+                            if (token) {
+                                window.open('/PrintAgreement?token=' + encodeURIComponent(token), '_blank');
+                            }
+                        });
+                };
+
+                // Open the generated contract directly for printing
+                if (agrNo) {
+                    openPrintAgreement(agrNo);
+                }
+
                 if (cId && window.ReturnReceiptModal) {
                     const recOpts = {
                         contract_id: cId,
@@ -1185,15 +1222,21 @@ function submitDirectContracts(isRentout) {
                     if (typeof Swal !== 'undefined') {
                         Swal.fire({
                             title: 'Contract Generated Successfully!',
-                            text: 'Do you want to collect a Deposit or Payment for ' + (agrNo || 'this contract') + '?',
+                            text: 'Contract ' + (agrNo || '') + ' is ready for printing. Do you want to collect a Deposit or Payment?',
                             icon: 'success',
+                            showDenyButton: !!agrNo,
                             showCancelButton: true,
                             confirmButtonText: 'Yes, Collect Payment / Deposit',
-                            cancelButtonText: 'No, Later',
-                            confirmButtonColor: '#1b3d94'
+                            denyButtonText: '<i class="ri-printer-line me-1"></i> Print Contract',
+                            cancelButtonText: 'Close',
+                            confirmButtonColor: '#1b3d94',
+                            denyButtonColor: '#198754'
                         }).then(function (result) {
                             if (result.isConfirmed) {
                                 window.ReturnReceiptModal.open(recOpts);
+                            } else if (result.isDenied) {
+                                openPrintAgreement(agrNo);
+                                setTimeout(() => location.reload(), 600);
                             } else {
                                 location.reload();
                             }
@@ -1204,7 +1247,7 @@ function submitDirectContracts(isRentout) {
                         location.reload();
                     }
                 } else {
-                    setTimeout(() => location.reload(), 2000);
+                    setTimeout(() => location.reload(), 1200);
                 }
             } else {
                 setupDropdown('dropdownContent', 'error', svgError + (res.message || 'Error saving contracts'), 'click');
@@ -1327,32 +1370,30 @@ $(document).on('click', '.btn-lookup-cust-driver', function () {
 function buildContractConditionRow(item = {}, idx = 1) {
     const esc = v => $('<div>').text(v || '').html();
     return `
-        <div class="card border shadow-none cond-config-row">
-            <div class="card-header py-1 px-3 bg-light d-flex justify-content-between align-items-center border-bottom">
-                <span class="badge bg-primary rounded-pill">Condition #<span class="cond-row-idx">${idx}</span></span>
-                <div class="btn-group btn-group-sm" role="group">
-                    <button type="button" class="btn btn-outline-secondary btn-cond-up" title="Move Up"><i class="ri-arrow-up-s-line"></i></button>
-                    <button type="button" class="btn btn-outline-secondary btn-cond-down" title="Move Down"><i class="ri-arrow-down-s-line"></i></button>
-                    <button type="button" class="btn btn-outline-danger btn-cond-del" title="Delete"><i class="ri-delete-bin-line"></i></button>
+        <div class="border rounded p-3 bg-light-subtle cond-config-row">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="fw-semibold" style="color: var(--brand-primary, #9b1838);"><i class="ri-file-list-2-line me-1"></i> Condition #<span class="cond-row-idx">${idx}</span></span>
+                <div class="d-flex gap-1">
+                    <button type="button" class="btn btn-xs btn-outline-secondary btn-cond-up" title="Move Up"><i class="ri-arrow-up-s-line"></i></button>
+                    <button type="button" class="btn btn-xs btn-outline-secondary btn-cond-down" title="Move Down"><i class="ri-arrow-down-s-line"></i></button>
+                    <button type="button" class="btn btn-xs btn-outline-danger btn-cond-del" title="Remove"><i class="ri-delete-bin-line me-1"></i> Remove</button>
                 </div>
             </div>
-            <div class="card-body p-3">
-                <div class="row g-2 align-items-start">
-                    <div class="col-md-5">
-                        <label class="form-label small text-muted mb-1">Condition (English)</label>
-                        <textarea rows="2" class="form-control form-control-sm cond-label-en" placeholder="e.g. Limit of KM Per Day">${esc(item.label_en)}</textarea>
-                    </div>
-                    <div class="col-md-5">
-                        <label class="form-label small text-muted mb-1 d-block text-end">Condition (Arabic / عربي)</label>
-                        <textarea rows="2" class="form-control form-control-sm text-end cond-label-ar" dir="rtl" placeholder="مثال: الحد الأقصى للكيلومترات في اليوم">${esc(item.label_ar)}</textarea>
-                    </div>
-                    <div class="col-md-2">
-                        <label class="form-label small text-muted mb-1">Value / Rate</label>
-                        <input type="text" class="form-control form-control-sm cond-value" value="${esc(item.condition_value)}" placeholder="e.g. 100 KM">
-                        <button type="button" class="btn btn-link btn-xs p-0 mt-1 text-decoration-none btn-insert-extra-rate" title="Insert {EXTRA_DAY_RATE}">
-                            <i class="ri-add-circle-line"></i> {EXTRA_DAY_RATE}
-                        </button>
-                    </div>
+            <div class="row g-2 align-items-start">
+                <div class="col-md-5">
+                    <label class="form-label small text-muted mb-1">Condition (English)</label>
+                    <textarea rows="2" class="form-control form-control-sm bg-white cond-label-en" placeholder="e.g. Limit of KM Per Day">${esc(item.label_en)}</textarea>
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label small text-muted mb-1 d-block text-end">Condition (Arabic / عربي)</label>
+                    <textarea rows="2" class="form-control form-control-sm bg-white text-end cond-label-ar" dir="rtl" placeholder="مثال: الحد الأقصى للكيلومترات في اليوم">${esc(item.label_ar)}</textarea>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label small text-muted mb-1">Value / Rate</label>
+                    <input type="text" class="form-control form-control-sm bg-white cond-value" value="${esc(item.condition_value)}" placeholder="e.g. 100 KM">
+                    <button type="button" class="btn btn-link btn-xs p-0 mt-1 text-decoration-none btn-insert-extra-rate" title="Insert {EXTRA_DAY_RATE}">
+                        <i class="ri-add-circle-line"></i> {EXTRA_DAY_RATE}
+                    </button>
                 </div>
             </div>
         </div>

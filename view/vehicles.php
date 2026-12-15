@@ -47,7 +47,7 @@ try {
     }
 
     // Active outsourcing companies
-    $outSql = "SELECT ids, company_name FROM tbl_outsourcing_companies WHERE status = 'Active' ORDER BY company_name ASC";
+    $outSql = "SELECT ids, company_name, cr_number, address, contact_person_name, contact_person_number, email_id FROM tbl_outsourcing_companies WHERE status = 'Active' ORDER BY company_name ASC";
     $outStmt = $pdoModelObj->selectexecuteQuery($outSql);
     if ($outStmt && $outStmt instanceof PDOStatement) {
         $outsourcingCompanies = $outStmt->fetchAll(PDO::FETCH_ASSOC);
@@ -927,9 +927,24 @@ populateCompanyOptions();
 $('#isOutsourced').on('change', function() {
     if ($(this).val() === 'Yes') {
         $('#outsourcingCompanyContainer').slideDown(200);
+        $('#outsourcingOwnerContainer').slideDown(200);
     } else {
         $('#outsourcingCompanyContainer').slideUp(200);
+        $('#outsourcingOwnerContainer').slideUp(200);
         $('#outsourcingCompanyId').val('');
+        $('#outsourcingOwnerName, #outsourcingOwnerPhone, #outsourcingOwnerCr, #outsourcingOwnerEmail, #outsourcingOwnerAddress').val('');
+    }
+});
+
+$('#outsourcingCompanyId').on('change', function() {
+    const selId = String($(this).val() || '');
+    const comp = outsourcingCompaniesData.find(o => String(o.ids) === selId);
+    if (comp) {
+        $('#outsourcingOwnerName').val(comp.contact_person_name || '');
+        $('#outsourcingOwnerPhone').val(comp.contact_person_number || '');
+        $('#outsourcingOwnerCr').val(comp.cr_number || '');
+        $('#outsourcingOwnerEmail').val(comp.email_id || '');
+        $('#outsourcingOwnerAddress').val(comp.address || '');
     }
 });
 
@@ -954,7 +969,9 @@ function resetVehicleForm() {
     populateCompanyOptions();
     $('#isOutsourced').val('No');
     $('#outsourcingCompanyContainer').hide();
+    $('#outsourcingOwnerContainer').hide();
     $('#outsourcingCompanyId').val('');
+    $('#outsourcingOwnerName, #outsourcingOwnerPhone, #outsourcingOwnerCr, #outsourcingOwnerEmail, #outsourcingOwnerAddress').val('');
 }
 
     $('#vehicleModel').select2({
@@ -1058,7 +1075,12 @@ function resetVehicleForm() {
                 vehiclePricePerHour: parseFloat($('#pricePerHour').val()) || 0,
                 vehiclePricePerDay: parseFloat($('#pricePerDay').val()) || 0,
                 vehiclePricePerMonth: parseFloat($('#pricePerMonth').val()) || 0,
-                vehiclePurchasePrice: parseFloat($('#purchasePrice').val()) || 0
+                vehiclePurchasePrice: parseFloat($('#purchasePrice').val()) || 0,
+                outsourcingOwnerName: (isOutsourced === 'Yes') ? $.trim($('#outsourcingOwnerName').val()) : '',
+                outsourcingOwnerPhone: (isOutsourced === 'Yes') ? $.trim($('#outsourcingOwnerPhone').val()) : '',
+                outsourcingOwnerCr: (isOutsourced === 'Yes') ? $.trim($('#outsourcingOwnerCr').val()) : '',
+                outsourcingOwnerEmail: (isOutsourced === 'Yes') ? $.trim($('#outsourcingOwnerEmail').val()) : '',
+                outsourcingOwnerAddress: (isOutsourced === 'Yes') ? $.trim($('#outsourcingOwnerAddress').val()) : ''
                 
             };
            
@@ -1371,10 +1393,20 @@ function loadVehicleForEdit(data) {
     $('#isOutsourced').val(isOut);
     if (isOut === 'Yes') {
         $('#outsourcingCompanyContainer').show();
-        $('#outsourcingCompanyId').val(data.outsourcing_company_id || '');
+        $('#outsourcingOwnerContainer').show();
+        $('#outsourcingCompanyId').val(data.outsourcing_company_id || '').trigger('change');
+        let editDetails = {};
+        try { editDetails = JSON.parse(data.other_details_json || '{}') || {}; } catch (e) { editDetails = {}; }
+        if (editDetails.outsourcingOwnerName !== undefined && editDetails.outsourcingOwnerName !== '') $('#outsourcingOwnerName').val(editDetails.outsourcingOwnerName);
+        if (editDetails.outsourcingOwnerPhone !== undefined && editDetails.outsourcingOwnerPhone !== '') $('#outsourcingOwnerPhone').val(editDetails.outsourcingOwnerPhone);
+        if (editDetails.outsourcingOwnerCr !== undefined && editDetails.outsourcingOwnerCr !== '') $('#outsourcingOwnerCr').val(editDetails.outsourcingOwnerCr);
+        if (editDetails.outsourcingOwnerEmail !== undefined && editDetails.outsourcingOwnerEmail !== '') $('#outsourcingOwnerEmail').val(editDetails.outsourcingOwnerEmail);
+        if (editDetails.outsourcingOwnerAddress !== undefined && editDetails.outsourcingOwnerAddress !== '') $('#outsourcingOwnerAddress').val(editDetails.outsourcingOwnerAddress);
     } else {
         $('#outsourcingCompanyContainer').hide();
+        $('#outsourcingOwnerContainer').hide();
         $('#outsourcingCompanyId').val('');
+        $('#outsourcingOwnerName, #outsourcingOwnerPhone, #outsourcingOwnerCr, #outsourcingOwnerEmail, #outsourcingOwnerAddress').val('');
     }
 
     $('#vehicleModel').val(data.model_id).trigger('change');

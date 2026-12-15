@@ -321,7 +321,7 @@
             </div>
             <div class="col-md-2">
                 <div class="form-floating form-floating-outline mb-3">
-                    <input type="datetime-local" id="dt_out_{ID}" class="form-control dc-inp">
+                    <input type="datetime-local" id="dt_out_{ID}" class="form-control dc-inp" readonly tabindex="-1" style="pointer-events: none; background-color: #f4f5f7;">
                     <label>Rentout Time</label>
                 </div>
             </div>
@@ -571,51 +571,47 @@
 </div>
 
 <!-- Contract Conditions Settings Modal -->
-<div class="modal fade" id="contractConditionsModal" tabindex="-1" style="z-index: 10080 !important;">
-    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+<div class="modal fade" id="contractConditionsModal" tabindex="-1" aria-hidden="true" style="z-index: 10080 !important;">
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
-            <div class="modal-header custom-modal-header bg-danger">
-                <div>
-                    <h5 class="modal-title text-white mb-0"><i class="ri-list-settings-line me-2"></i>Contract Terms &amp; Conditions Configurator</h5>
-                    <small class="text-white-50">Configure bilingual (English / Arabic) contract conditions &amp; rates per company</small>
+            <div class="modal-header" style="background: var(--brand-tint, #fcf1f4); border-bottom: 1px solid var(--brand-border-subtle, #e8b8c8);">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="ri-list-settings-line fs-5" style="color: var(--brand-primary, #9b1838);"></i>
+                    <h5 class="modal-title fw-bold mb-0" style="color: var(--brand-primary, #9b1838);">Contract Terms &amp; Conditions Configurator</h5>
                 </div>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
-            <div class="modal-body bg-light p-3">
-                <!-- Toolbar Card -->
-                <div class="card border-0 shadow-xs mb-3">
-                    <div class="card-body py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-                        <div class="d-flex align-items-center gap-2 flex-wrap">
-                            <span class="fw-semibold text-dark small mb-0"><i class="ri-building-line me-1 text-primary"></i>Company:</span>
-                            <select id="condCompanySelect" class="form-select form-select-sm" style="min-width: 240px;"></select>
-                            <span id="condCountBadge" class="badge bg-label-primary rounded-pill">0 Conditions</span>
+            <div class="modal-body">
+                <div class="mb-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-end gap-2">
+                        <div class="flex-grow-1" style="max-width: 380px;">
+                            <label class="form-label fw-semibold" for="condCompanySelect">Company</label>
+                            <select id="condCompanySelect" class="form-select"></select>
                         </div>
-                        <button type="button" id="btnAddContractConditionRow" class="btn btn-sm btn-success">
-                            <i class="ri-add-line me-1"></i> Add Condition
-                        </button>
+                        <div class="d-flex align-items-center gap-2">
+                            <span id="condCountBadge" class="badge bg-label-primary rounded-pill">0 Conditions</span>
+                            <button type="button" id="btnAddContractConditionRow" class="btn btn-sm btn-outline-primary">
+                                <i class="ri-add-line me-1"></i> Add Condition
+                            </button>
+                        </div>
                     </div>
-                </div>
-
-                <!-- Helper Tip -->
-                <div class="alert alert-info border-0 py-2 px-3 small mb-3 d-flex align-items-center gap-2">
-                    <i class="ri-information-line fs-5 flex-shrink-0"></i>
-                    <div>
-                        Enter conditions in <strong>English</strong>, <strong>Arabic</strong>, or both (leave either language blank if not needed). Use <code>{EXTRA_DAY_RATE}</code> in <strong>Value / Rate</strong> to auto-fill the contract's daily extra rate (e.g. <code>BD 5.000/- For Day</code>).
+                    <div class="form-text">
+                        Configure conditions in <strong>English</strong>, <strong>Arabic</strong>, or both (leave either language blank if not needed). Use <code>{EXTRA_DAY_RATE}</code> in Value / Rate to auto-fill the daily extra rate (e.g. <code>BD 5.000/- For Day</code>).
                     </div>
                 </div>
 
                 <!-- Conditions List -->
-                <div id="contractConditionsTbody" class="d-flex flex-column gap-2">
-                    <div class="card border-0 shadow-xs p-4 text-center text-muted">Loading conditions...</div>
+                <div id="contractConditionsTbody" class="d-flex flex-column gap-3">
+                    <div class="border rounded p-4 text-center text-muted bg-light-subtle">Loading conditions...</div>
                 </div>
             </div>
-            <div class="modal-footer border-top bg-white d-flex justify-content-between align-items-center">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+            <div class="modal-footer d-flex justify-content-between">
+                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="$('#btnAddContractConditionRow').click();">
+                    <i class="ri-add-line me-1"></i> Add Condition
+                </button>
                 <div class="d-flex gap-2">
-                    <button type="button" class="btn btn-outline-success" onclick="$('#btnAddContractConditionRow').click();">
-                        <i class="ri-add-line me-1"></i> Add Row
-                    </button>
-                    <button type="button" id="btnSaveContractConditions" class="btn btn-primary px-4">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="button" id="btnSaveContractConditions" class="btn btn-sm btn-primary">
                         <i class="ri-save-line me-1"></i> Save Conditions
                     </button>
                 </div>

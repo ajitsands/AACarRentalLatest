@@ -237,6 +237,12 @@ class VehiclesController
 			
 case 'AddVehicleInformationnew':
 
+    if ($this->vehiclePurchaseDate === null) {
+        try {
+            $this->varPDOModelObj->varDBPDO->exec("ALTER TABLE tbl_vehicles MODIFY COLUMN vehicle_purchase_date DATE NULL DEFAULT NULL");
+        } catch (Exception $e) {}
+    }
+
     if (!empty($this->chassisNumber)) {
         $checkSql = "SELECT ids FROM tbl_vehicles WHERE chassis_number = ?";
         $checkStmt = $this->varPDOModelObj->varDBPDO->prepare($checkSql);
@@ -334,6 +340,12 @@ break;
 			break;
 			case 'UpdateVehicleInformation':
 			    
+			    if ($this->vehiclePurchaseDate === null) {
+			        try {
+			            $this->varPDOModelObj->varDBPDO->exec("ALTER TABLE tbl_vehicles MODIFY COLUMN vehicle_purchase_date DATE NULL DEFAULT NULL");
+			        } catch (Exception $e) {}
+			    }
+
 			    if (!empty($this->chassisNumber)) {
                     $checkSql = "SELECT ids FROM tbl_vehicles WHERE chassis_number = ? AND ids != ?";
                     $checkStmt = $this->varPDOModelObj->varDBPDO->prepare($checkSql);

@@ -63,6 +63,47 @@
                             </div>
                           </div>
 
+                          <!-- Outsourcing Owner Details -->
+                          <div class="col-12" id="outsourcingOwnerContainer" style="display: none;">
+                            <div class="border rounded p-3 mb-3 bg-light-subtle">
+                              <div class="fw-semibold text-primary small mb-2">
+                                <i class="ri-user-star-line me-1"></i> Outsourcing Owner Details
+                              </div>
+                              <div class="row g-2">
+                                <div class="col-12 col-md-4">
+                                  <div class="form-floating form-floating-outline">
+                                    <input type="text" id="outsourcingOwnerName" class="form-control form-control-sm bg-white" placeholder="Owner / Contact Name">
+                                    <label for="outsourcingOwnerName">Owner Name</label>
+                                  </div>
+                                </div>
+                                <div class="col-12 col-md-4">
+                                  <div class="form-floating form-floating-outline">
+                                    <input type="text" id="outsourcingOwnerPhone" class="form-control form-control-sm bg-white" placeholder="Owner Contact No">
+                                    <label for="outsourcingOwnerPhone">Owner Contact No</label>
+                                  </div>
+                                </div>
+                                <div class="col-12 col-md-4">
+                                  <div class="form-floating form-floating-outline">
+                                    <input type="text" id="outsourcingOwnerCr" class="form-control form-control-sm bg-white" placeholder="Owner CR / CPR No">
+                                    <label for="outsourcingOwnerCr">CR / CPR No</label>
+                                  </div>
+                                </div>
+                                <div class="col-12 col-md-6">
+                                  <div class="form-floating form-floating-outline">
+                                    <input type="email" id="outsourcingOwnerEmail" class="form-control form-control-sm bg-white" placeholder="Owner Email">
+                                    <label for="outsourcingOwnerEmail">Owner Email</label>
+                                  </div>
+                                </div>
+                                <div class="col-12 col-md-6">
+                                  <div class="form-floating form-floating-outline">
+                                    <input type="text" id="outsourcingOwnerAddress" class="form-control form-control-sm bg-white" placeholder="Owner Address">
+                                    <label for="outsourcingOwnerAddress">Owner Address</label>
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+
                           <!-- Vehicle Model -->
                           <div class="col-12 col-md-6 col-lg-3">
                               <div class="form-floating form-floating-outline mb-5">

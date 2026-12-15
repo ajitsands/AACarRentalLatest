@@ -375,7 +375,9 @@ class cashmemoController
                             $ledgerCreditAmt = '0.000';
                         } else {
                             $ledger_des = 'Auto Post From Receipt ' . $cashmemoNo . ($itemSummary !== '' ? ' (' . $itemSummary . ')' : '');
-                            $ledgerCreditAmt = $this->after_discount_amount;
+                            // after_discount_amount already includes vat_total; post net here since VAT is posted separately below
+                            $netCredit = (float)$this->after_discount_amount - (float)$this->vat_total;
+                            $ledgerCreditAmt = $netCredit > 0 ? number_format($netCredit, 3, '.', '') : '0.000';
                         }
                              $sql_ledger = "INSERT INTO tbl_customer_ledger 
                                 (customer_code, quotation_no, booking_no, trans_date, cheque_date, trans_type, payment_method, debit, credit, ref_no, cheque_status, description, user_id, company_id,booking_ids,contract_ids,agreement_no) 

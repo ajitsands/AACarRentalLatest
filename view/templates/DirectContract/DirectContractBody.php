@@ -190,15 +190,25 @@ $isMultiCompany = count($allowedCompanies) > 1;
           <input type="hidden" id="ModelRef" class="watch-field">
 
           <div class="row g-3">
-            <div class="col-12 col-md-4">
-              <label class="form-label small mb-1">Vehicle Model</label>
+            <div class="col-12 col-md-3">
+              <label class="form-label small mb-1 fw-semibold text-primary">Car # (Quick Select)</label>
+              <div class="input-group input-group-sm">
+                <input type="text" id="quickCarSearch" class="form-control" placeholder="Type Car # &amp; press Enter..." autocomplete="off">
+                <button class="btn btn-primary" type="button" id="btnQuickCarSearch" title="Find &amp; Select Car #">
+                  <i class="ri ri-search-line"></i>
+                </button>
+              </div>
+              <small id="quickCarFeedback" class="d-block mt-1"></small>
+            </div>
+            <div class="col-12 col-md-3">
+              <label class="form-label small mb-1">Vehicle Model <span class="text-muted">(Optional)</span></label>
               <div id="dropdownContainer" class="w-100"></div>
             </div>
-            <div class="col-12 col-md-4">
+            <div class="col-12 col-md-3">
               <label class="form-label small mb-1">From Date <span class="text-danger">*</span></label>
               <input type="text" class="from_datetime form-control form-control-sm watch-field datetime_col" placeholder="DD-MM-YYYY HH:mm" maxlength="16">
             </div>
-            <div class="col-12 col-md-4">
+            <div class="col-12 col-md-3">
               <label class="form-label small mb-1">To Date <span class="text-danger">*</span></label>
               <input type="text" class="to_datetime form-control form-control-sm watch-field datetime_col" placeholder="DD-MM-YYYY HH:mm" maxlength="16">
             </div>
@@ -255,11 +265,11 @@ $isMultiCompany = count($allowedCompanies) > 1;
         <div class="card-header py-2 px-3 bg-light border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
           <div>
             <span class="fw-bold text-primary"><i class="ri-car-line me-1"></i> 3. Vehicle Selection</span>
-            <small class="text-muted ms-2">Select vehicles &amp; check availability</small>
+            <small class="text-muted ms-2">Type Car # directly or select a model above</small>
           </div>
-          <div class="input-group input-group-sm" style="max-width: 360px;">
-            <input type="text" id="vehicleSearch" class="form-control" placeholder="Search vehicles...">
-            <button class="btn btn-primary" type="button" id="btnSearchVehicle">
+          <div class="input-group input-group-sm" style="max-width: 420px;">
+            <input type="text" id="vehicleSearch" class="form-control" placeholder="Type Car # (e.g. 565656)..." autocomplete="off">
+            <button class="btn btn-primary" type="button" id="btnSearchVehicle" title="Search by Car #">
               <i class="ri ri-search-line"></i>
             </button>
             <button class="btn btn-success d-none" type="button" id="btnCheckAvailability" data-bs-toggle="tooltip" data-bs-placement="top" title="Check Availability">

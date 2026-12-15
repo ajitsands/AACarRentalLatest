@@ -1210,6 +1210,11 @@ $(document).on('select2:select select2:clear', '#vehicleModel', function (e) {
 });
 
 function loadVehiclesTable(modelId, vehicleNumber) {
+    const activeCarNo = ($('#quickCarSearch').val() || $('#vehicleSearch').val() || '').trim();
+    if ((!vehicleNumber || vehicleNumber === '0') && activeCarNo !== '') {
+        vehicleNumber = activeCarNo;
+        modelId = '0';
+    }
     $('#vehicleContainer').html('<div class="p-3 text-center">Loading...</div>');
 
     $.ajax({
@@ -1226,7 +1231,7 @@ function loadVehiclesTable(modelId, vehicleNumber) {
 
         $('#vehicleContainer').html(response.html);
           $('#vehicleAvailabilityContent').html('');
-   
+          handleSearchedCarResponse(response, vehicleNumber);
         let content = '';
         let total = 0;
 
@@ -1292,20 +1297,128 @@ function loadVehiclesTable(modelId, vehicleNumber) {
   }
   
  
-$('#vehicleSearch').on('keyup', function() {
-        var searchValue = $(this).val().toLowerCase();
+let dcVehicleSearchTimer = null;
+window.dcAutoSelectExactCar = false;
 
-        $('#vehicleContainer .vehicle-card').each(function() {
-           
-            var vehicleNumber = $(this).find('h5.text-danger').text().toLowerCase();
+function handleSearchedCarResponse(response, searchedNo) {
+    const nonAvailable = (response && Array.isArray(response.unavailable_vehicles))
+        ? response.unavailable_vehicles.filter(uv => String(uv.vehicle_status || '').trim().toLowerCase() !== 'available')
+        : [];
+    if (nonAvailable.length > 0) {
+        const uv = nonAvailable[0];
+        const msg = `Car #${uv.vehicle_number || searchedNo}` + (uv.model_names ? ` (${uv.model_names})` : '') + ` is currently ${uv.vehicle_status || 'Unavailable'} and cannot be selected.`;
+        if ($('#quickCarFeedback').length) {
+            $('#quickCarFeedback').html(`<span class="text-danger fw-semibold"><i class="ri-error-warning-line"></i> ${msg}</span>`);
+        }
+        if (typeof setupDropdown === 'function') {
+            setupDropdown('dropdownContent', 'error', svgError + msg, 'click');
+        }
+        window.dcAutoSelectExactCar = false;
+        return;
+    }
 
-            if (vehicleNumber.indexOf(searchValue) > -1) {
-                $(this).closest('.col-12').show(); 
-            } else {
-                $(this).closest('.col-12').hide(); 
+    if (!searchedNo || searchedNo === '0') {
+        if ($('#quickCarFeedback').length) $('#quickCarFeedback').empty();
+        window.dcAutoSelectExactCar = false;
+        return;
+    }
+
+    const norm = String(searchedNo).trim().toLowerCase();
+    const $cards = $('#vehicleContainer .btn_vehicle_select');
+    if ($cards.length === 0) {
+        if ($('#quickCarFeedback').length) {
+            $('#quickCarFeedback').html('<span class="text-warning"><i class="ri-information-line"></i> No matching available car found.</span>');
+        }
+        window.dcAutoSelectExactCar = false;
+        return;
+    }
+
+    let $match = $cards.filter(function () {
+        return String($(this).data('veh_no') || '').trim().toLowerCase() === norm;
+    }).first();
+    if (!$match.length && $cards.length === 1) {
+        $match = $cards.first();
+    }
+
+    if ($match.length) {
+        const mId = $match.data('model');
+        const mName = $match.data('modelname') || '';
+        const vNo = $match.data('veh_no') || searchedNo;
+        const vStatus = $match.data('status') || 'Available';
+
+        if (mId && String($('#ModelRef').val()) !== String(mId)) {
+            $('#ModelRef').val(mId);
+            if ($('#vehicleModel').length) {
+                $('#vehicleModel').val(mId).trigger('change.select2');
             }
-        });
-    });
+            getPrice();
+        }
+        if ($('#quickCarFeedback').length) {
+            $('#quickCarFeedback').html(`<span class="text-success fw-semibold"><i class="ri-checkbox-circle-line"></i> ${vNo} — ${mName} (${vStatus})</span>`);
+        }
+        if (window.dcAutoSelectExactCar && !$match.closest('.vehicle-card').hasClass('selected')) {
+            $match.trigger('click');
+        }
+    } else if ($('#quickCarFeedback').length) {
+        $('#quickCarFeedback').html(`<span class="text-muted">${$cards.length} matching vehicle(s) shown below.</span>`);
+    }
+    window.dcAutoSelectExactCar = false;
+}
+
+$('#quickCarSearch, #vehicleSearch').on('keydown', function(e) {
+    if (e.which === 13) {
+        e.preventDefault();
+        clearTimeout(dcVehicleSearchTimer);
+        const val = $(this).val().trim();
+        $('#quickCarSearch, #vehicleSearch').val(val);
+        window.dcAutoSelectExactCar = true;
+        $('#btnSearchVehicle').click();
+    }
+});
+
+$('#btnQuickCarSearch').on('click', function() {
+    const val = $('#quickCarSearch').val().trim();
+    $('#vehicleSearch').val(val);
+    window.dcAutoSelectExactCar = true;
+    $('#btnSearchVehicle').click();
+});
+
+$('#quickCarSearch, #vehicleSearch').on('input', function() {
+    clearTimeout(dcVehicleSearchTimer);
+    const vehicleNos = $(this).val().trim();
+    if (this.id === 'quickCarSearch') {
+        $('#vehicleSearch').val($(this).val());
+    } else {
+        $('#quickCarSearch').val($(this).val());
+    }
+    if (vehicleNos === '') {
+        const modelId = $('#ModelRef').val();
+        const fromDate = $('.from_datetime').val();
+        const toDate = $('.to_datetime').val();
+        if (modelId && modelId !== '0') {
+            if (fromDate !== '' && toDate !== '') {
+                loadVehiclesTableAvailability(modelId, fromDate, toDate);
+            } else {
+                loadVehiclesTable(modelId, '0');
+            }
+        } else {
+            $('#vehicleContainer').html('<div class="p-3 text-center text-muted">Type a Car # above or select a Vehicle Model to find vehicles.</div>');
+        }
+        return;
+    }
+    if (vehicleNos.length < 2) {
+        return;
+    }
+    dcVehicleSearchTimer = setTimeout(function() {
+        const fromDate = $('.from_datetime').val();
+        const toDate = $('.to_datetime').val();
+        if (fromDate !== '' && toDate !== '') {
+            loadVehiclesTableAvailability('All', fromDate, toDate, vehicleNos);
+        } else {
+            loadVehiclesTable('0', vehicleNos);
+        }
+    }, 350);
+});
 
 
 function toggleFooter(isOpen) {
@@ -1640,6 +1753,16 @@ function processVehicleSelection($btn, $card, bookingDetails) {
     if (index === -1) {
 
         selectedVehicles.push(vehicle);
+
+        if ((!$('#ModelRef').val() || $('#ModelRef').val() === '0' || $('#ModelRef').val() === 'All') && vehicle.modelId) {
+            $('#ModelRef').val(vehicle.modelId);
+            if ($('#vehicleModel').length) {
+                $('#vehicleModel').val(vehicle.modelId).trigger('change.select2');
+            }
+            if (parseFloat($('.price').val() || 0) === 0) {
+                getPrice();
+            }
+        }
 
         $card.addClass('selected');
         $btn.removeClass('btn-primary').addClass('btn-outline-danger');
@@ -2218,6 +2341,11 @@ function validateDateRange(from, to) {
     return { valid: true };
 }
 function loadVehiclesTableAvailability(modelId, fromDate, toDate,VehicleNo = null) {
+    const activeCarNo = ($('#quickCarSearch').val() || $('#vehicleSearch').val() || '').trim();
+    if ((!VehicleNo || VehicleNo === 'NA' || VehicleNo === '0') && activeCarNo !== '') {
+        VehicleNo = activeCarNo;
+        modelId = 'All';
+    }
     $('#vehicleContainer').html('<div class="p-3 text-center">Loading...</div>');
 
     $.ajax({
@@ -2236,7 +2364,7 @@ function loadVehiclesTableAvailability(modelId, fromDate, toDate,VehicleNo = nul
 
         $('#vehicleContainer').html(response.html);
           $('#vehicleAvailabilityContent').html('');
-   
+          handleSearchedCarResponse(response, VehicleNo);
         let content = '';
         let total = 0;
 
