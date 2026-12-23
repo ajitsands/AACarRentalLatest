@@ -2,19 +2,22 @@
                 <div class="card-header border-bottom">
                   <div class="d-flex justify-content-between align-items-center mb-3">
                         <h5 class="card-title mb-0">Reservation List</h5>
-                
-                     <button type="button"
-        class="btn btn-dark fw-semibold px-3 d-none"
-        id="btnWalkIns"
-        data-bs-toggle="tooltip"
-        data-bs-trigger="hover"
-        data-bs-placement="top"
-        title="Create Direct Booking">
 
-    <i class="ri ri-add-circle-line me-1 fs-5"></i>
-    Direct Booking
-
-</button>
+                        <div class="d-flex align-items-center gap-2">
+                            <button type="button" id="btnDirectContractDrafts" class="btn btn-sm btn-outline-warning">
+                                <i class="ri-draft-line me-1"></i> Draft Contracts <span id="dcDraftCountBadge" class="badge bg-warning text-dark ms-1">0</span>
+                            </button>
+                            <button type="button"
+                                class="btn btn-dark fw-semibold px-3 d-none"
+                                id="btnWalkIns"
+                                data-bs-toggle="tooltip"
+                                data-bs-trigger="hover"
+                                data-bs-placement="top"
+                                title="Create Direct Booking">
+                                <i class="ri ri-add-circle-line me-1 fs-5"></i>
+                                Direct Booking
+                            </button>
+                        </div>
                     </div>
 
                  <div class="row align-items-end g-2">

@@ -321,7 +321,7 @@ foreach ($allowedCompanies as $compItem) {
                                         <option value="closed">Closed / Previous</option>
                                         <option value="generated">Generated</option>
                                     </select>
-                                    <input type="text" id="activeSearchInput" class="form-control form-control-sm" style="width: 240px;" placeholder="Search agreement, customer, plate...">
+                                    <input type="text" id="activeSearchInput" class="form-control form-control-sm" style="width: 280px;" placeholder="Search agreement, name, mobile, CPR, vehicle #...">
                                     <button type="button" id="btnExportActiveExcel" class="btn btn-sm btn-outline-success" title="Export to Excel">
                                         <i class="ri-file-excel-2-line me-1"></i> Excel
                                     </button>
@@ -819,7 +819,9 @@ foreach ($allowedCompanies as $compItem) {
                 if (search) {
                     const hay = [
                         c.agreement_no, c.customer_name, c.customer_phone,
-                        c.vehicle_no, c.vehicle_model, c.booking_no
+                        c.customer_cpr, c.customer_code,
+                        c.vehicle_no, c.vehicle_model, c.chassis_number,
+                        c.booking_no, c.company_name
                     ].join(' ').toLowerCase();
                     if (!hay.includes(search)) return false;
                 }

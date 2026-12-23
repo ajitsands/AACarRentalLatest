@@ -212,7 +212,7 @@ foreach ($entries as $idx => $entry) {
     $rowBg = ($idx % 2 === 1) ? ' background-color: ' . $tintHex . ';' : '';
 
     $rowsHtml .= '
-    <tr style="' . $rowBg . '">
+    <tr nobr="true" style="' . $rowBg . '">
         <td width="5%" align="center" style="border-bottom: 0.4px solid #cbd5e1;">' . ($idx + 1) . '</td>
         <td width="13%" style="border-bottom: 0.4px solid #cbd5e1;"><b>' . htmlspecialchars($entry['vehicle_no'] ?? '-') . '</b><br><span style="font-size:6.8pt;color:#475569;">' . htmlspecialchars($entry['chassis_number'] ?? '-') . '</span></td>
         <td width="24%" style="border-bottom: 0.4px solid #cbd5e1;">' . htmlspecialchars($vehDesc ?: '-') . '<br><span style="font-size:6.8pt;color:#475569;">' . htmlspecialchars($entry['category_name'] ?? '') . '</span></td>

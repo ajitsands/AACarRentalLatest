@@ -317,6 +317,8 @@ class VehiclesContractListController
                 
                         $baseQuery .= " AND tbl_vehicle_rentout_contracts.agreement_status = :booking_status";
                         $params[':booking_status'] = $this->booking_status;
+                    } else {
+                        $baseQuery .= " AND COALESCE(tbl_vehicle_rentout_contracts.agreement_status, '') != 'Draft'";
                     }
                 
                     $baseQuery .= " ORDER BY tbl_vehicle_rentout_contracts.ids DESC";

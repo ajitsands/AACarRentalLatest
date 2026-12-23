@@ -755,7 +755,7 @@ $(document).on('blur','.to_datetime',function(){
         }
  
 
-$(document).on('keyup change blur', '.from_datetime, .to_datetime, .rate_type, .price, .vat, .qty, .duration', line_item_calculation);
+$(document).on('keyup change blur', '.from_datetime, .to_datetime, .rate_type, .service, .price, .vat, .qty, .duration', line_item_calculation);
 
 $(document).on('input', '.from_datetime, .to_datetime', function(e) {
     let input = $(this).val().replace(/\D/g, ''); // Remove all non-digits
@@ -919,17 +919,47 @@ $(document).on('blur', '.price', function () {
     validatePrice($(this));
 });
 
+function formatQtnDateToDDMMYYYYHHmm(dt) {
+    if (!(dt instanceof Date) || isNaN(dt.getTime())) return '';
+    const dd = String(dt.getDate()).padStart(2, '0');
+    const mm = String(dt.getMonth() + 1).padStart(2, '0');
+    const yyyy = dt.getFullYear();
+    const hh = String(dt.getHours()).padStart(2, '0');
+    const min = String(dt.getMinutes()).padStart(2, '0');
+    return `${dd}-${mm}-${yyyy} ${hh}:${min}`;
+}
+
 function line_item_calculation()
 {
-   
-    let row = $(this).closest('tr');
+    let $el = $(this);
+    let row = $el.closest('tr');
+    if (!row.length) return;
     let from_val = row.find('.from_datetime').val();
     let to_val = row.find('.to_datetime').val();
     let from = parseDDMMYYYYtoJSDate(from_val);
     let to = parseDDMMYYYYtoJSDate(to_val);
     let rateType = row.find('.rate_type').val();
+    let serviceText = (row.find('.service option:selected').text() || '').toLowerCase();
+    let isWithDriver = serviceText.includes('with driver') && !serviceText.includes('without driver');
 
-    if(from_val && to_val && to >= from){
+    if ($el.hasClass('duration')) {
+        let dur = parseFloat(row.find('.duration').val()) || 0;
+        if (from_val && !isNaN(from.getTime()) && dur > 0 && rateType && rateType !== '0') {
+            let calcTo = new Date(from.getTime());
+            if (rateType === 'hour') {
+                calcTo.setHours(calcTo.getHours() + Math.ceil(dur));
+            } else if (rateType === 'day') {
+                let addDays = isWithDriver ? Math.max(0, Math.round(dur) - 1) : Math.round(dur);
+                calcTo.setDate(calcTo.getDate() + addDays);
+            } else if (rateType === 'week') {
+                calcTo.setDate(calcTo.getDate() + Math.round(dur * 7));
+            } else if (rateType === 'month') {
+                calcTo.setDate(calcTo.getDate() + Math.round(dur * 30));
+            }
+            let fmtTo = formatQtnDateToDDMMYYYYHHmm(calcTo);
+            if (fmtTo) row.find('.to_datetime').val(fmtTo);
+        }
+    } else if (!$el.hasClass('price') && !$el.hasClass('qty') && !$el.hasClass('vat') && from_val && to_val && to >= from) {
 
         let diffMs = to - from;
         let duration_count = 0;
@@ -938,7 +968,13 @@ function line_item_calculation()
             duration_count = Math.ceil(diffMs / (1000*60*60)); // hours
         }
         else if(rateType == 'day'){
-            duration_count = Math.ceil(diffMs / (1000*60*60*24)); // days
+            if (isWithDriver) {
+                let fromDay = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+                let toDay   = new Date(to.getFullYear(), to.getMonth(), to.getDate());
+                duration_count = Math.round((toDay - fromDay) / (1000 * 60 * 60 * 24)) + 1;
+            } else {
+                duration_count = Math.ceil(diffMs / (1000*60*60*24)); // days
+            }
         }
         else if (rateType == 'week') {
             duration_count = Math.ceil(diffMs / (1000 * 60 * 60 * 24 * 7)); // weeks

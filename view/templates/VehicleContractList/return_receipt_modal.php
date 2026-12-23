@@ -37,6 +37,9 @@
             <button type="button" class="btn btn-sm btn-success" id="rr_banner_wa_btn">
               <i class="ri-whatsapp-line me-1"></i> Send to WhatsApp
             </button>
+            <button type="button" class="btn btn-sm btn-outline-dark" id="rr_banner_new_btn">
+              <i class="ri-add-line me-1"></i> New Receipt
+            </button>
           </div>
         </div>
 
@@ -95,16 +98,41 @@
             </div>
 
             <div class="col-md-3">
-              <label class="form-label form-label-sm mb-1 fw-semibold">Amount <span class="text-danger">*</span></label>
+              <label class="form-label form-label-sm mb-1 fw-semibold">
+                Amount <span class="text-danger">*</span>
+                <small id="rr_amount_hint" class="text-primary fw-normal">(Excl. VAT)</small>
+              </label>
               <input type="number" step="0.001" min="0" id="rr_amount" class="form-control form-control-sm fw-bold" style="background-color: #e6f2ff; border-color: #60a5fa;">
             </div>
             <div class="col-md-3">
-              <label class="form-label form-label-sm mb-1 fw-semibold">Tax Amount (Incl./Extra)</label>
+              <label class="form-label form-label-sm mb-1 fw-semibold" for="rr_vat_mode">VAT Type</label>
+              <select id="rr_vat_mode" class="form-select form-select-sm bg-white">
+                <option value="exclusive" selected>10% Exclusive (+VAT)</option>
+                <option value="inclusive">10% Inclusive (Incl. VAT)</option>
+                <option value="none">No VAT (0%)</option>
+                <option value="manual">Manual Tax</option>
+              </select>
+            </div>
+            <div class="col-md-2">
+              <label class="form-label form-label-sm mb-1 fw-semibold">VAT Amount</label>
               <input type="number" step="0.001" min="0" id="rr_tax_amount" class="form-control form-control-sm fw-bold" value="0.000" style="background-color: #e6f9ed; border-color: #4ade80;">
             </div>
-            <div class="col-md-6">
+            <div class="col-md-4">
               <label class="form-label form-label-sm mb-1 fw-semibold">Note / Remarks</label>
               <input type="text" id="rr_note" class="form-control form-control-sm" placeholder="Receipt remarks...">
+            </div>
+            <div class="col-12">
+              <div id="rr_vat_summary" class="d-inline-flex flex-wrap align-items-center justify-content-between gap-3 px-3 py-2 rounded border border-primary bg-white shadow-sm" style="font-size: 13px;">
+                <div class="d-flex align-items-center gap-2">
+                  <span class="text-muted">Net: <strong class="text-dark">0.000</strong></span>
+                  <span class="text-muted">+</span>
+                  <span class="text-muted">VAT: <strong class="text-success">0.000</strong></span>
+                </div>
+                <div class="d-flex align-items-center gap-2 px-3 py-1 rounded text-white shadow-sm" style="background: linear-gradient(135deg, #1b3d94, #2563eb);">
+                  <span class="text-uppercase fw-semibold" style="font-size: 11px; letter-spacing: 0.6px; opacity: 0.9;">Grand Total</span>
+                  <span class="fw-bolder" style="font-size: 17px; line-height: 1.1;">0.000 BHD</span>
+                </div>
+              </div>
             </div>
 
             <div class="col-md-4 rr-cheque-field d-none">
@@ -165,6 +193,9 @@
         </div>
         <div class="d-flex gap-2">
           <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Close</button>
+          <button type="button" class="btn btn-outline-primary btn-sm d-none" id="rr_btn_new">
+            <i class="ri-add-line me-1"></i> New Receipt
+          </button>
           <button type="button" class="btn btn-primary btn-sm" id="rr_btn_generate">
             <i class="ri-check-double-line me-1"></i> Generate Receipt
           </button>

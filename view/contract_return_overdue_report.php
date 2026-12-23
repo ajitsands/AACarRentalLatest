@@ -230,9 +230,9 @@ $defaultCompanyValue  = $hasMultipleCompanies ? 'all' : strval($allowedCompanies
         #tbl_contract_overdue_report > thead > tr > th,
         table.dataTable thead th,
         .table thead th {
-            background-color: #eef3fc !important;
-            color: #1b3d94 !important;
-            border-bottom: 2px solid #1b3d94 !important;
+            background-color: var(--brand-tint, #eef3fc) !important;
+            color: var(--brand-primary, #1b3d94) !important;
+            border-bottom: 2px solid var(--brand-primary, #1b3d94) !important;
             font-weight: 600 !important;
             text-transform: uppercase !important;
             font-size: 0.78rem !important;
@@ -242,35 +242,35 @@ $defaultCompanyValue  = $hasMultipleCompanies ? 'all' : strval($allowedCompanies
             padding: 8px 10px;
         }
         #tbl_contract_overdue_report tbody tr:hover {
-            background-color: #fff9f9 !important;
+            background-color: var(--brand-tint, #fff9f9) !important;
         }
         #tbl_contract_overdue_report tfoot {
-            background-color: #eef3fc !important;
-            border-top: 2px solid #1b3d94 !important;
+            background-color: var(--brand-tint, #eef3fc) !important;
+            border-top: 2px solid var(--brand-primary, #1b3d94) !important;
         }
         #tbl_contract_overdue_report tfoot td {
             font-weight: 700;
             font-size: 0.85rem;
-            color: #1b3d94;
+            color: var(--brand-primary, #1b3d94);
             padding: 8px 10px;
         }
 
         /* Agreement link styling */
         .agr-link {
             font-weight: 600;
-            color: #1b3d94 !important;
+            color: var(--brand-primary, #1b3d94) !important;
             cursor: pointer;
             text-decoration: none;
             transition: color 0.15s ease-in-out;
         }
         .agr-link:hover {
-            color: #153075 !important;
+            color: var(--brand-primary-hover, #153075) !important;
             text-decoration: underline !important;
         }
 
         /* Custom Modal Header matching ContractList */
         .custom-modal-header {
-            background: linear-gradient(135deg, #1b3d94, #153075) !important;
+            background: var(--brand-menu-active, linear-gradient(135deg, var(--brand-primary, #1b3d94), var(--brand-primary-hover, #153075))) !important;
             color: #ffffff !important;
             border-bottom: none;
         }
@@ -334,6 +334,9 @@ $defaultCompanyValue  = $hasMultipleCompanies ? 'all' : strval($allowedCompanies
                             <a href="/OverdueRules" target="_blank" class="btn btn-outline-info btn-sm" title="View Overdue &amp; Business Rules">
                                 <i class="ri-scales-3-line me-1"></i> Rules
                             </a>
+                            <button type="button" id="btn_export_pdf" class="btn btn-outline-danger btn-sm">
+                                <i class="ri ri-file-pdf-2-line me-1"></i> Export to PDF
+                            </button>
                             <button type="button" id="btn_export_excel" class="btn btn-outline-success btn-sm">
                                 <i class="ri ri-file-excel-2-line me-1"></i> Export to Excel
                             </button>
@@ -473,13 +476,13 @@ $defaultCompanyValue  = $hasMultipleCompanies ? 'all' : strval($allowedCompanies
                                     <!-- From Date -->
                                     <div class="col-12 col-sm-6 col-md-2">
                                         <label class="form-label small fw-semibold" for="filter_from_date">From Date</label>
-                                        <input type="date" id="filter_from_date" class="form-control form-control-sm" value="<?= date('Y-m-01', strtotime('-1 month')) ?>">
+                                        <input type="date" id="filter_from_date" class="form-control form-control-sm" value="<?= date('Y-m-01') ?>">
                                     </div>
 
                                     <!-- To Date -->
                                     <div class="col-12 col-sm-6 col-md-2">
                                         <label class="form-label small fw-semibold" for="filter_to_date">To Date</label>
-                                        <input type="date" id="filter_to_date" class="form-control form-control-sm" value="<?= date('Y-m-d', strtotime('+1 month')) ?>">
+                                        <input type="date" id="filter_to_date" class="form-control form-control-sm" value="<?= date('Y-m-t') ?>">
                                     </div>
 
                                     <!-- Contract Status -->
@@ -638,8 +641,8 @@ $defaultCompanyValue  = $hasMultipleCompanies ? 'all' : strval($allowedCompanies
         $('#btn_reset_filter').on('click', function() {
             $('#filter_company').val(defaultCompanyVal);
             $('#filter_date_by').val('expected_return');
-            $('#filter_from_date').val('<?= date('Y-m-01', strtotime('-1 month')) ?>');
-            $('#filter_to_date').val('<?= date('Y-m-d', strtotime('+1 month')) ?>');
+            $('#filter_from_date').val('<?= date('Y-m-01') ?>');
+            $('#filter_to_date').val('<?= date('Y-m-t') ?>');
             $('#filter_status').val('all');
             $('#filter_extended').val('all');
             $('#filter_overdue').val('all');
@@ -707,6 +710,23 @@ $defaultCompanyValue  = $hasMultipleCompanies ? 'all' : strval($allowedCompanies
             $('#filter_status').val('Rentout');
             $('#filter_overdue').val('all');
             loadReportData();
+        });
+
+        // Export to PDF
+        $('#btn_export_pdf').on('click', function() {
+            if (!reportDataCache || reportDataCache.length === 0) {
+                alert('No data to export.');
+                return;
+            }
+            const $form = $('<form>', { method: 'POST', action: '/ContractReturnOverdueExport', target: '_blank' });
+            $form.append($('<input>', { type: 'hidden', name: 'company_id', value: $('#filter_company').val() || 'all' }));
+            $form.append($('<input>', { type: 'hidden', name: 'from_date', value: $('#filter_from_date').val() || '' }));
+            $form.append($('<input>', { type: 'hidden', name: 'to_date', value: $('#filter_to_date').val() || '' }));
+            $form.append($('<input>', { type: 'hidden', name: 'status', value: $('#filter_status').val() || 'all' }));
+            $form.append($('<input>', { type: 'hidden', name: 'rows_json', value: JSON.stringify(reportDataCache) }));
+            $('body').append($form);
+            $form.submit();
+            $form.remove();
         });
 
         // Export to CSV
@@ -781,7 +801,7 @@ $defaultCompanyValue  = $hasMultipleCompanies ? 'all' : strval($allowedCompanies
             ],
             language: {
                 search: "_INPUT_",
-                searchPlaceholder: "Instant table filter...",
+                searchPlaceholder: "Search agreement, name, mobile, CPR, vehicle #...",
                 emptyTable: "No contracts matching selected filter criteria."
             }
         });

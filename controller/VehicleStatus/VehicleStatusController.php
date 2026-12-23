@@ -174,7 +174,7 @@ class VehicleStatusController
                     
                     -- ✅ Convert JSON → rows
                     LEFT JOIN JSON_TABLE(
-                        vm.price_json,
+                        CASE WHEN JSON_VALID(vm.price_json) THEN vm.price_json ELSE NULL END,
                         '$[*]' COLUMNS (
                             item VARCHAR(255) PATH '$.item',
                             amount DECIMAL(10,3) PATH '$.amount'
@@ -254,7 +254,7 @@ LEFT JOIN tbl_vehicle_category c
 
 -- ✅ Convert JSON → rows
 LEFT JOIN JSON_TABLE(
-    vm.price_json,
+    CASE WHEN JSON_VALID(vm.price_json) THEN vm.price_json ELSE NULL END,
     '$[*]' COLUMNS (
         item VARCHAR(255) PATH '$.item',
         amount DECIMAL(10,3) PATH '$.amount'
@@ -358,7 +358,7 @@ LEFT JOIN tbl_vehicle_model vm
     
     -- ✅ Convert JSON → rows
     LEFT JOIN JSON_TABLE(
-        vm.price_json,
+        CASE WHEN JSON_VALID(vm.price_json) THEN vm.price_json ELSE NULL END,
         '$[*]' COLUMNS (
             item VARCHAR(255) PATH '$.item',
             amount DECIMAL(10,3) PATH '$.amount'
@@ -518,7 +518,7 @@ LEFT JOIN tbl_vehicle_model vm
     
     -- ✅ Convert JSON → rows
     LEFT JOIN JSON_TABLE(
-        vm.price_json,
+        CASE WHEN JSON_VALID(vm.price_json) THEN vm.price_json ELSE NULL END,
         '$[*]' COLUMNS (
             item VARCHAR(255) PATH '$.item',
             amount DECIMAL(10,3) PATH '$.amount'
@@ -666,7 +666,7 @@ LEFT JOIN tbl_vehicle_model vm
     
     -- ✅ Convert JSON → rows
     LEFT JOIN JSON_TABLE(
-        vm.price_json,
+        CASE WHEN JSON_VALID(vm.price_json) THEN vm.price_json ELSE NULL END,
         '$[*]' COLUMNS (
             item VARCHAR(255) PATH '$.item',
             amount DECIMAL(10,3) PATH '$.amount'
@@ -927,22 +927,21 @@ $this->params[9] = [
         
          case 'get_vehicle_details_reservation':
 
-                
-                if($this->modelId=='0')
-                {
-                    $this->ReturnData = $this->varPDOModelObj->ListFromTable(
-                    $var[6],$this->params[6]);
-                   
+                $hasVehNo = !empty($this->vehicleNumber) && $this->vehicleNumber !== 'NA' && $this->vehicleNumber !== '0';
+                $hasModelId = !empty($this->modelId) && $this->modelId !== '0' && $this->modelId !== 'All';
+
+                if ($hasVehNo || !$hasModelId) {
+                    $this->ReturnData = $this->varPDOModelObj->ListFromTable($var[6], $this->params[6]);
+                } else {
+                    $this->ReturnData = $this->varPDOModelObj->ListFromTable($var[5], $this->params[5]);
                 }
-                else
-                {
-                    $this->ReturnData = $this->varPDOModelObj->ListFromTable(
-                    $var[5],$this->params[5]);
-                    
+
+                $resultvehicle = json_decode($this->ReturnData, true);
+                if ($hasVehNo && $hasModelId && isset($resultvehicle['data']) && is_array($resultvehicle['data'])) {
+                    $resultvehicle['data'] = array_values(array_filter($resultvehicle['data'], function ($row) {
+                        return (string)($row['model_id'] ?? '') === (string)$this->modelId;
+                    }));
                 }
-                
-               
-            $resultvehicle = json_decode($this->ReturnData, true);
 
 
             if (!isset($resultvehicle['data']) || !is_array($resultvehicle['data']) || count($resultvehicle['data']) === 0) {
@@ -974,6 +973,32 @@ $this->params[9] = [
                         'summary' => null
                     ]);
                     exit;
+                }
+                if (!empty($this->vehicleNumber) && $this->vehicleNumber !== 'NA' && $this->vehicleNumber !== '0') {
+                    $stmtOtherComp = $this->varPDOModelObj->selectexecuteQuery(
+                        "SELECT v.vehicle_number, v.model_names, v.vehicle_status, c.company_name FROM tbl_vehicles v LEFT JOIN tbl_company c ON c.ids = v.company_id WHERE v.company_id != :cid AND v.vehicle_number LIKE CONCAT('%', :vno, '%') LIMIT 5",
+                        [':cid' => $this->company_id, ':vno' => trim($this->vehicleNumber)]
+                    );
+                    $otherComp = $stmtOtherComp ? ($stmtOtherComp->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+                    if (!empty($otherComp)) {
+                        $ocHtml = '';
+                        $ocParts = [];
+                        foreach ($otherComp as $oc) {
+                            $vNo = htmlspecialchars($oc['vehicle_number'] ?? '');
+                            $mName = htmlspecialchars($oc['model_names'] ?? '');
+                            $cName = htmlspecialchars($oc['company_name'] ?? 'another company');
+                            $vStat = htmlspecialchars($oc['vehicle_status'] ?? 'Available');
+                            $ocHtml .= "<div class=\"mt-1\">Car <strong>#{$vNo}</strong>" . ($mName ? " ({$mName})" : "") . " ({$vStat}) belongs to <strong>{$cName}</strong>. Please switch <strong>Registration Company</strong> to select it.</div>";
+                            $ocParts[] = "Car #{$vNo} belongs to {$cName}";
+                        }
+                        echo json_encode([
+                            'status' => false,
+                            'message' => implode('; ', $ocParts),
+                            'html' => '<div class="col-12"><div class="alert alert-info py-3 mb-0"><i class="ri-building-line me-1"></i><strong>Vehicle Registered Under Another Company:</strong>' . $ocHtml . '</div></div>',
+                            'summary' => null
+                        ]);
+                        exit;
+                    }
                 }
                 echo json_encode([
                     'status' => false,
@@ -1150,10 +1175,13 @@ $this->params[9] = [
             
              case 'get_vehicle_details_reservation_avail':
 
-                if (!empty($this->vehicleNumber) && $this->vehicleNumber != 'NA') {
+                $hasVehNo = !empty($this->vehicleNumber) && $this->vehicleNumber !== 'NA' && $this->vehicleNumber !== '0';
+                $hasModelId = !empty($this->modelId) && $this->modelId !== 'All' && $this->modelId !== '0';
+
+                if ($hasVehNo) {
                     $this->ReturnData = $this->varPDOModelObj->ListFromTable($var[9], $this->params[9]);
                 } else {
-                    if (empty($this->modelId) || $this->modelId == 'All' || $this->modelId == '0') {
+                    if (!$hasModelId) {
                         $this->ReturnData = $this->varPDOModelObj->ListFromTable($var[8], $this->params[8]);
                     } else {
                         $this->ReturnData = $this->varPDOModelObj->ListFromTable($var[7], $this->params[7]);
@@ -1161,6 +1189,11 @@ $this->params[9] = [
                 }
                
                 $resultvehicle = json_decode($this->ReturnData, true);
+                if ($hasVehNo && $hasModelId && isset($resultvehicle['data']) && is_array($resultvehicle['data'])) {
+                    $resultvehicle['data'] = array_values(array_filter($resultvehicle['data'], function ($row) {
+                        return (string)($row['model_id'] ?? '') === (string)$this->modelId;
+                    }));
+                }
 
 
             if (!isset($resultvehicle['data']) || !is_array($resultvehicle['data']) || count($resultvehicle['data']) === 0) {
@@ -1192,6 +1225,32 @@ $this->params[9] = [
                         'summary' => null
                     ]);
                     exit;
+                }
+                if (!empty($this->vehicleNumber) && $this->vehicleNumber !== 'NA' && $this->vehicleNumber !== '0') {
+                    $stmtOtherComp = $this->varPDOModelObj->selectexecuteQuery(
+                        "SELECT v.vehicle_number, v.model_names, v.vehicle_status, c.company_name FROM tbl_vehicles v LEFT JOIN tbl_company c ON c.ids = v.company_id WHERE v.company_id != :cid AND v.vehicle_number LIKE CONCAT('%', :vno, '%') LIMIT 5",
+                        [':cid' => $this->company_id, ':vno' => trim($this->vehicleNumber)]
+                    );
+                    $otherComp = $stmtOtherComp ? ($stmtOtherComp->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+                    if (!empty($otherComp)) {
+                        $ocHtml = '';
+                        $ocParts = [];
+                        foreach ($otherComp as $oc) {
+                            $vNo = htmlspecialchars($oc['vehicle_number'] ?? '');
+                            $mName = htmlspecialchars($oc['model_names'] ?? '');
+                            $cName = htmlspecialchars($oc['company_name'] ?? 'another company');
+                            $vStat = htmlspecialchars($oc['vehicle_status'] ?? 'Available');
+                            $ocHtml .= "<div class=\"mt-1\">Car <strong>#{$vNo}</strong>" . ($mName ? " ({$mName})" : "") . " ({$vStat}) belongs to <strong>{$cName}</strong>. Please switch <strong>Registration Company</strong> to select it.</div>";
+                            $ocParts[] = "Car #{$vNo} belongs to {$cName}";
+                        }
+                        echo json_encode([
+                            'status' => true,
+                            'message' => implode('; ', $ocParts),
+                            'html' => '<div class="col-12"><div class="alert alert-info py-3 mb-0"><i class="ri-building-line me-1"></i><strong>Vehicle Registered Under Another Company:</strong>' . $ocHtml . '</div></div>',
+                            'summary' => null
+                        ]);
+                        exit;
+                    }
                 }
                 $emptyMsg = 'No Available Vehicle Found';
                 echo json_encode([

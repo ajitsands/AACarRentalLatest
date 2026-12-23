@@ -1013,6 +1013,9 @@ function load_contract_list(
     serverSide: false,
     pageLength: 15,
     lengthMenu: [10, 15, 25, 50, 100],
+    language: {
+        searchPlaceholder: "Search agreement, name, mobile, CPR, vehicle #..."
+    },
     ajax: {
         url: '/ContractListController',
         type: 'POST',
@@ -1123,7 +1126,7 @@ function load_contract_list(
             data: null,
             render: function (data, type, row) {
                 if (type === 'filter' || type === 'sort') {
-                    return `${row.customer_name || ''} ${row.customer_code || ''} ${row.mobile || ''} ${row.customer_cpr || ''} ${row.customer_email || ''}`;
+                    return `${row.customer_name || ''} ${row.customer_code || ''} ${row.mobile || ''} ${row.customer_phone || ''} ${row.customer_cpr || ''} ${row.customer_email || ''}`;
                 }
                 const esc = (s) => $('<div>').text(s || '').html();
                 let meta = [];

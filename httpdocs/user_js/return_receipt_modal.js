@@ -69,6 +69,7 @@ window.ReturnReceiptModal = (function () {
             $('#rr_balance').val(bal.toFixed(3));
             if (!$('#rr_generated_receipt_no').val()) {
                 $('#rr_amount').val(bal.toFixed(3));
+                recalcRrVat();
             }
         });
     }
@@ -86,14 +87,16 @@ window.ReturnReceiptModal = (function () {
         $('#rr_generated_receipt_no').val('');
         $('#rr_receipt_date').val(new Date().toISOString().slice(0, 10));
         $('#rr_amount').val('0.000');
+        $('#rr_vat_mode').val('exclusive');
         $('#rr_tax_amount').val('0.000');
+        recalcRrVat();
         $('#rr_note').val('');
         $('#rr_cheque_no, #rr_cheque_date, #rr_cheque_bank').val('');
         $('#rr_payment_type').val(opts.default_payment_type || 'FULL SETTLEMENT');
         $('#rr_payment_mode').val('Cash').trigger('change');
         $('#rr_success_banner').addClass('d-none').removeClass('d-flex');
-        $('#rr_btn_print, #rr_btn_whatsapp').addClass('d-none');
-        $('#rr_btn_generate').prop('disabled', false).show();
+        $('#rr_btn_print, #rr_btn_whatsapp, #rr_btn_new').addClass('d-none');
+        $('#rr_btn_generate').prop('disabled', false).show().html('<i class="ri-check-double-line me-1"></i> Generate Receipt');
 
         const modalEl = document.getElementById('returnReceiptVoucherModal');
         $(modalEl).off('hidden.bs.modal.rrClose');
@@ -192,15 +195,86 @@ window.ReturnReceiptModal = (function () {
     $(document).on('click', '#rr_btn_print, #rr_banner_print_btn', printReceipt);
     $(document).on('click', '#rr_btn_whatsapp, #rr_banner_wa_btn', sendWhatsApp);
 
+    function recalcRrVat() {
+        const amt = parseFloat($('#rr_amount').val()) || 0;
+        const mode = $('#rr_vat_mode').val() || 'exclusive';
+        let tax = parseFloat($('#rr_tax_amount').val()) || 0;
+        let net = amt;
+        let total = amt + tax;
+
+        if (mode === 'exclusive') {
+            tax = Math.round((amt * 0.10) * 1000) / 1000;
+            $('#rr_tax_amount').val(tax.toFixed(3));
+            $('#rr_amount_hint').text('(Excl. VAT)');
+            net = amt;
+            total = amt + tax;
+        } else if (mode === 'inclusive') {
+            const base = amt / 1.10;
+            tax = Math.round((amt - base) * 1000) / 1000;
+            $('#rr_tax_amount').val(tax.toFixed(3));
+            $('#rr_amount_hint').text('(Incl. VAT)');
+            net = amt - tax;
+            total = amt;
+        } else if (mode === 'none') {
+            tax = 0;
+            $('#rr_tax_amount').val('0.000');
+            $('#rr_amount_hint').text('(No VAT)');
+            net = amt;
+            total = amt;
+        } else {
+            $('#rr_amount_hint').text('(Excl. VAT)');
+        }
+        if ($('#rr_vat_summary').length) {
+            $('#rr_vat_summary').html(
+                `<div class="d-flex align-items-center gap-2">` +
+                    `<span class="text-muted">Net: <strong class="text-dark">${net.toFixed(3)}</strong></span>` +
+                    `<span class="text-muted">+</span>` +
+                    `<span class="text-muted">VAT: <strong class="text-success">${tax.toFixed(3)}</strong></span>` +
+                `</div>` +
+                `<div class="d-flex align-items-center gap-2 px-3 py-1 rounded text-white shadow-sm" style="background: linear-gradient(135deg, #1b3d94, #2563eb);">` +
+                    `<span class="text-uppercase fw-semibold" style="font-size: 11px; letter-spacing: 0.6px; opacity: 0.9;">Grand Total</span>` +
+                    `<span class="fw-bolder" style="font-size: 17px; line-height: 1.1;">${total.toFixed(3)} BHD</span>` +
+                `</div>`
+            );
+        }
+    }
+
+    $(document).on('focus', '#rr_amount, #rr_tax_amount', function () {
+        const val = parseFloat($(this).val());
+        if (!val) {
+            $(this).val('');
+        } else {
+            this.select();
+        }
+    });
+
+    $(document).on('blur', '#rr_amount, #rr_tax_amount', function () {
+        const raw = $.trim($(this).val());
+        if (raw === '' || isNaN(parseFloat(raw))) {
+            $(this).val('0.000');
+        } else {
+            $(this).val(parseFloat(raw).toFixed(3));
+        }
+        recalcRrVat();
+    });
+
+    $(document).on('input change', '#rr_amount, #rr_vat_mode', recalcRrVat);
+    $(document).on('input', '#rr_tax_amount', function () {
+        $('#rr_vat_mode').val('manual');
+        recalcRrVat();
+    });
+
     $(document).on('click', '#rr_btn_generate', function () {
         const amt = parseFloat($('#rr_amount').val()) || 0;
         const tax = parseFloat($('#rr_tax_amount').val()) || 0;
+        const vatMode = $('#rr_vat_mode').val() || 'exclusive';
         if (amt <= 0) {
             if (typeof Swal !== 'undefined') Swal.fire('Invalid Amount', 'Please enter a receipt amount greater than 0.', 'warning');
             else alert('Please enter a receipt amount greater than 0.');
             return;
         }
-        const totalAmt = amt + tax;
+        const netAmt = (vatMode === 'inclusive') ? Math.max(0, amt - tax) : amt;
+        const totalAmt = (vatMode === 'inclusive') ? amt : (amt + tax);
         const payMode = $('#rr_payment_mode').val() || 'Cash';
         const payType = $('#rr_payment_type').val() || 'RENT';
         const noteParts = [payType];
@@ -239,17 +313,17 @@ window.ReturnReceiptModal = (function () {
             items: [{
                 item_name: payType + ' (' + ($('#rr_agreement_no').val() || '') + ')',
                 qty: 1,
-                price: amt.toFixed(3),
-                vat: tax > 0 && amt > 0 ? ((tax / amt) * 100).toFixed(2) : 0,
+                price: netAmt.toFixed(3),
+                vat: tax > 0 && netAmt > 0 ? ((tax / netAmt) * 100).toFixed(2) : 0,
                 total: totalAmt.toFixed(3)
             }],
-            subtotal: amt,
+            subtotal: netAmt,
             vat_total: tax,
             grand_total: totalAmt,
             total_discount: 0,
             total_discount_amount: 0,
             after_discount_amount: totalAmt,
-            allItemSubtotal: amt,
+            allItemSubtotal: netAmt,
             action: 'SaveCashMemo'
         };
 
@@ -262,7 +336,7 @@ window.ReturnReceiptModal = (function () {
                     $('#rr_receipt_no').val(recNo);
                     $('#rr_generated_no_badge').text(recNo);
                     $('#rr_success_banner').removeClass('d-none').addClass('d-flex');
-                    $('#rr_btn_print, #rr_btn_whatsapp').removeClass('d-none');
+                    $('#rr_btn_print, #rr_btn_whatsapp, #rr_btn_new').removeClass('d-none');
                     $btn.hide();
                     loadLedger($('#rr_contract_id').val());
                 } else {
@@ -273,6 +347,24 @@ window.ReturnReceiptModal = (function () {
             .fail(function () {
                 $btn.prop('disabled', false).html('<i class="ri-check-double-line me-1"></i> Generate Receipt');
             });
+    });
+
+    $(document).on('click', '#rr_banner_new_btn, #rr_btn_new', function () {
+        const bal = parseFloat($('#rr_balance').val() || '0') || 0;
+        $('#rr_generated_receipt_no').val('');
+        $('#rr_receipt_no').val('Auto (Sequential)');
+        $('#rr_receipt_date').val(new Date().toISOString().slice(0, 10));
+        $('#rr_note').val('');
+        $('#rr_cheque_no, #rr_cheque_date, #rr_cheque_bank').val('');
+        $('#rr_payment_type').val('FULL SETTLEMENT');
+        $('#rr_payment_mode').val('Cash').trigger('change');
+        $('#rr_vat_mode').val('exclusive');
+        $('#rr_tax_amount').val('0.000');
+        $('#rr_amount').val(bal.toFixed(3));
+        recalcRrVat();
+        $('#rr_success_banner').addClass('d-none').removeClass('d-flex');
+        $('#rr_btn_print, #rr_btn_whatsapp, #rr_btn_new').addClass('d-none');
+        $('#rr_btn_generate').prop('disabled', false).show().html('<i class="ri-check-double-line me-1"></i> Generate Receipt');
     });
 
     return { open };

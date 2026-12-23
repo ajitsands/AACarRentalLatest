@@ -1301,8 +1301,10 @@ function openContractModal(id, vehicleid, customer_code, model_ids, isReadOnly =
     $('#btn_save_dc_contract').addClass('d-none');
     if (!hasManage || isReadOnly) {
         $('#btn_save_rentout_dc_contract').addClass('d-none');
+        $('#btn_save_draft_dc_contract').addClass('d-none');
     } else {
         $('#btn_save_rentout_dc_contract').removeClass('d-none');
+        $('#btn_save_draft_dc_contract').removeClass('d-none');
     }
 
     if (isReadOnly) {

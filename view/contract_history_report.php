@@ -160,9 +160,9 @@ $defaultCompanyValue  = $hasMultipleCompanies ? 'all' : strval($allowedCompanies
         #tbl_contract_history > thead > tr > th,
         table.dataTable thead th,
         .table thead th {
-            background-color: #eef3fc !important;
-            color: #1b3d94 !important;
-            border-bottom: 2px solid #1b3d94 !important;
+            background-color: var(--brand-tint, #eef3fc) !important;
+            color: var(--brand-primary, #1b3d94) !important;
+            border-bottom: 2px solid var(--brand-primary, #1b3d94) !important;
             font-weight: 600 !important;
             text-transform: uppercase !important;
             font-size: 0.78rem !important;
@@ -172,11 +172,11 @@ $defaultCompanyValue  = $hasMultipleCompanies ? 'all' : strval($allowedCompanies
             padding: 8px 10px;
         }
         #tbl_contract_history tbody tr:hover {
-            background-color: #fff9f9 !important;
+            background-color: var(--brand-tint, #fff9f9) !important;
         }
 
         .custom-modal-header {
-            background: linear-gradient(135deg, #1b3d94, #153075) !important;
+            background: var(--brand-menu-active, linear-gradient(135deg, var(--brand-primary, #1b3d94), var(--brand-primary-hover, #153075))) !important;
             color: #ffffff !important;
             border-bottom: none;
         }
@@ -188,39 +188,39 @@ $defaultCompanyValue  = $hasMultipleCompanies ? 'all' : strval($allowedCompanies
             opacity: 1;
         }
         .nav-pills .nav-link.active, .nav-pills .show > .nav-link {
-            background: linear-gradient(135deg, #1b3d94, #153075) !important;
+            background: var(--brand-menu-active, linear-gradient(135deg, var(--brand-primary, #1b3d94), var(--brand-primary-hover, #153075))) !important;
             color: #ffffff !important;
-            box-shadow: 0 4px 12px rgba(27, 61, 148, 0.3);
+            box-shadow: 0 4px 12px rgba(var(--brand-primary-rgb, 27, 61, 148), 0.3);
         }
         .nav-pills .nav-link {
             color: #475569;
             transition: all 0.2s ease;
         }
         .nav-pills .nav-link:hover:not(.active) {
-            background-color: #f8fafc;
-            color: #1b3d94;
+            background-color: var(--brand-tint, #f8fafc);
+            color: var(--brand-primary, #1b3d94);
         }
         .btn-primary {
-            background-color: #1b3d94 !important;
-            border-color: #1b3d94 !important;
+            background-color: var(--brand-primary, #1b3d94) !important;
+            border-color: var(--brand-primary, #1b3d94) !important;
         }
         .btn-primary:hover, .btn-primary:focus {
-            background-color: #153075 !important;
-            border-color: #153075 !important;
+            background-color: var(--brand-primary-hover, #153075) !important;
+            border-color: var(--brand-primary-hover, #153075) !important;
         }
         .btn-outline-primary {
-            color: #1b3d94 !important;
-            border-color: #1b3d94 !important;
+            color: var(--brand-primary, #1b3d94) !important;
+            border-color: var(--brand-primary, #1b3d94) !important;
         }
         .btn-outline-primary:hover {
-            background-color: #1b3d94 !important;
+            background-color: var(--brand-primary, #1b3d94) !important;
             color: #ffffff !important;
         }
         .text-primary {
-            color: #1b3d94 !important;
+            color: var(--brand-primary, #1b3d94) !important;
         }
         .bg-primary {
-            background-color: #1b3d94 !important;
+            background-color: var(--brand-primary, #1b3d94) !important;
         }
         .vehicle-history-card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
         .vehicle-history-card.active-vehicle { background: #f0fdf4; border-color: #86efac; }
@@ -243,6 +243,9 @@ $defaultCompanyValue  = $hasMultipleCompanies ? 'all' : strval($allowedCompanies
                         
                         <!-- Action Bar -->
                         <div class="d-flex justify-content-end align-items-center mb-3 gap-2 no-print">
+                            <button type="button" id="btn_export_pdf" class="btn btn-outline-danger btn-sm">
+                                <i class="ri ri-file-pdf-2-line me-1"></i> Export to PDF
+                            </button>
                             <button type="button" id="btn_export_excel" class="btn btn-outline-success btn-sm">
                                 <i class="ri ri-file-excel-2-line me-1"></i> Export to Excel
                             </button>
@@ -910,6 +913,17 @@ $defaultCompanyValue  = $hasMultipleCompanies ? 'all' : strval($allowedCompanies
             $('#filter_customer_code').val('');
             $('#filter_vehicle_id').val('');
             loadContractHistory();
+        });
+
+        $('#btn_export_pdf').click(function() {
+            const params = new URLSearchParams({
+                mode: 'list',
+                company_id: $('#filter_company').val() || '',
+                customer_code: $('#filter_customer_code').val() || '',
+                vehicle_id: $('#filter_vehicle_id').val() || '',
+                search: (historyTable && typeof historyTable.search === 'function') ? (historyTable.search() || '') : ''
+            });
+            window.open('/ContractHistoryExport?' + params.toString(), '_blank');
         });
 
         $('#btn_export_excel').click(function() {

@@ -455,6 +455,8 @@ class RoutingClass
             
             'ContractList' => 'ContractList',
             'ContractList/' => 'ContractList',
+            'DraftContracts' => 'DraftContracts',
+            'DraftContracts/' => 'DraftContracts',
             'ActiveContractsDashboard' => 'ActiveContractsDashboard',
             'ActiveContractsDashboard/' => 'ActiveContractsDashboard',
             'ActiveContractsDashboardController' => 'ActiveContractsDashboardController',
@@ -586,10 +588,18 @@ class RoutingClass
             'ContractHistoryController/' => 'ContractHistoryController',
             'ContractHistoryExport' => 'ContractHistoryExport',
             'ContractHistoryExport/' => 'ContractHistoryExport',
+            'AgreementStatusReport' => 'AgreementStatusReport',
+            'AgreementStatusReport/' => 'AgreementStatusReport',
+            'AgreementStatusReportController' => 'AgreementStatusReportController',
+            'AgreementStatusReportController/' => 'AgreementStatusReportController',
+            'AgreementStatusReportExport' => 'AgreementStatusReportExport',
+            'AgreementStatusReportExport/' => 'AgreementStatusReportExport',
             'ContractReturnOverdueReport' => 'ContractReturnOverdueReport',
             'ContractReturnOverdueReport/' => 'ContractReturnOverdueReport',
             'ContractReturnOverdueController' => 'ContractReturnOverdueController',
             'ContractReturnOverdueController/' => 'ContractReturnOverdueController',
+            'ContractReturnOverdueExport' => 'ContractReturnOverdueExport',
+            'ContractReturnOverdueExport/' => 'ContractReturnOverdueExport',
             'ContractFinancialReport' => 'ContractFinancialReport',
             'ContractFinancialReport/' => 'ContractFinancialReport',
             'ContractFinancialController' => 'ContractFinancialController',
@@ -1116,6 +1126,10 @@ class RoutingClass
     {
         $this->includeWithParams("view/VehicleContractList.php", $_GET);
     }
+    private function DraftContracts(...$params)
+    {
+        $this->includeWithParams("view/draft_contracts.php", $_GET);
+    }
     private function ActiveContractsDashboard(...$params)
     {
         $this->includeWithParams("view/active_contracts_dashboard.php", $_GET);
@@ -1312,6 +1326,18 @@ class RoutingClass
     {
         $this->includeWithParams("pdf/contract_history_export.php", $_GET);
     }
+    private function AgreementStatusReport(...$params)
+    {
+        $this->includeWithParams("view/agreement_status_report.php", $_GET);
+    }
+    private function AgreementStatusReportController(...$params)
+    {
+        $this->includeWithParams("controller/reports/AgreementStatusReportController.php", $_GET);
+    }
+    private function AgreementStatusReportExport(...$params)
+    {
+        $this->includeWithParams("pdf/agreement_status_report.php", $_GET);
+    }
     private function ContractReturnOverdueReport(...$params)
     {
         $this->includeWithParams("view/contract_return_overdue_report.php", $_GET);
@@ -1319,6 +1345,10 @@ class RoutingClass
     private function ContractReturnOverdueController(...$params)
     {
         $this->includeWithParams("controller/reports/ContractReturnOverdueController.php", $_GET);
+    }
+    private function ContractReturnOverdueExport(...$params)
+    {
+        $this->includeWithParams("pdf/contract_return_overdue_report.php", $_GET);
     }
     private function ContractFinancialReport(...$params)
     {

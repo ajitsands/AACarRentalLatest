@@ -1067,6 +1067,7 @@ function loadAgreementBalanceForCashmemo(contractId, preserveAmount = false) {
             $('#cm_balance_due').val(bal.toFixed(3));
             if (!preserveAmount && !$('#cashmemo_id').val()) {
                 $('#cm_amount').val(bal.toFixed(3));
+                recalcCashMemoVat();
             }
         } catch (e) {}
     });
@@ -1086,7 +1087,9 @@ function resetCashMemoForm() {
     $('#cm_paid_advance').val('0.000');
     $('#cm_balance_due').val('0.000');
     $('#cm_amount').val('0.000');
+    $('#cm_vat_mode').val('exclusive');
     $('#cm_tax_amount').val('0.000');
+    recalcCashMemoVat();
     $('#selectCustomerFromSelect2').val(null).trigger('change');
     $('#customer_code').val('');
     updateCashMemoCustomerMeta('', '', '');
@@ -1440,7 +1443,9 @@ function(response) {
     const amtVal = parseFloat(q.subtotal || (firstItem ? firstItem.price : 0) || q.grand_total || 0) || 0;
     const taxVal = parseFloat(q.vat_total || 0) || 0;
     $('#cm_amount').val(amtVal.toFixed(3));
+    $('#cm_vat_mode').val('manual');
     $('#cm_tax_amount').val(taxVal.toFixed(3));
+    recalcCashMemoVat();
     setTimeout(() => { isLoadingCashmemoEdit = false; }, 600);
 
     // close offcanvas
@@ -1537,21 +1542,96 @@ $('#cashmemoForm').submit(function(e){
     }
 });
 
+function recalcCashMemoVat() {
+    const amt = parseFloat($('#cm_amount').val()) || 0;
+    const mode = $('#cm_vat_mode').val() || 'exclusive';
+    let vat = parseFloat($('#cm_tax_amount').val()) || 0;
+    let net = amt;
+    let total = amt;
+
+    if (mode === 'exclusive') {
+        vat = Math.round((amt * 0.10) * 1000) / 1000;
+        $('#cm_tax_amount').val(vat.toFixed(3));
+        $('#cm_amount_hint').text('(Excl. VAT)');
+        net = amt;
+        total = amt + vat;
+    } else if (mode === 'inclusive') {
+        const base = amt / 1.10;
+        vat = Math.round((amt - base) * 1000) / 1000;
+        $('#cm_tax_amount').val(vat.toFixed(3));
+        $('#cm_amount_hint').text('(Incl. VAT)');
+        net = amt - vat;
+        total = amt;
+    } else if (mode === 'none') {
+        vat = 0;
+        $('#cm_tax_amount').val('0.000');
+        $('#cm_amount_hint').text('(No VAT)');
+        net = amt;
+        total = amt;
+    } else {
+        $('#cm_amount_hint').text('(Excl. VAT)');
+        net = amt;
+        total = amt + vat;
+    }
+
+    $('#cm_vat_summary').html(
+        `<div class="d-flex align-items-center gap-2">` +
+            `<span class="text-muted">Net: <strong class="text-dark">${net.toFixed(3)}</strong></span>` +
+            `<span class="text-muted">+</span>` +
+            `<span class="text-muted">VAT: <strong class="text-success">${vat.toFixed(3)}</strong></span>` +
+        `</div>` +
+        `<div class="d-flex align-items-center gap-2 px-3 py-1 rounded text-white shadow-sm" style="background: linear-gradient(135deg, #1b3d94, #2563eb);">` +
+            `<span class="text-uppercase fw-semibold" style="font-size: 11px; letter-spacing: 0.6px; opacity: 0.9;">Grand Total</span>` +
+            `<span class="fw-bolder" style="font-size: 17px; line-height: 1.1;">${total.toFixed(3)} BHD</span>` +
+        `</div>`
+    );
+}
+
+$(document).on('focus', '#cm_amount, #cm_tax_amount', function () {
+    const val = parseFloat($(this).val());
+    if (!val) {
+        $(this).val('');
+    } else {
+        this.select();
+    }
+});
+
+$(document).on('blur', '#cm_amount, #cm_tax_amount', function () {
+    const raw = $.trim($(this).val());
+    if (raw === '' || isNaN(parseFloat(raw))) {
+        $(this).val('0.000');
+    } else {
+        $(this).val(parseFloat(raw).toFixed(3));
+    }
+    recalcCashMemoVat();
+});
+
+$(document).on('input change', '#cm_amount, #cm_vat_mode', function () {
+    recalcCashMemoVat();
+});
+
+$(document).on('input', '#cm_tax_amount', function () {
+    $('#cm_vat_mode').val('manual');
+    recalcCashMemoVat();
+});
+
 function saveCashMemo(action_type){
     var laddaBtn = Ladda.create(document.querySelector('#btn_save_cashmemo'));
     laddaBtn.start();
 
     const amt = parseFloat($('#cm_amount').val()) || 0;
     const tax = parseFloat($('#cm_tax_amount').val()) || 0;
-    const totalAmt = amt + tax;
+    const vatMode = $('#cm_vat_mode').val() || 'exclusive';
+    const netAmt = (vatMode === 'inclusive') ? Math.max(0, amt - tax) : amt;
+    const totalAmt = (vatMode === 'inclusive') ? amt : (amt + tax);
     const payType = $('#cm_payment_type').val() || 'RENT';
     const agreeNo = $.trim($('#cashmemo_selagreement').find(':selected').text());
 
     let items = [{
         item_name: payType + ' (' + agreeNo + ')',
         qty: 1,
-        price: amt.toFixed(3),
-        vat: tax > 0 && amt > 0 ? ((tax / amt) * 100).toFixed(2) : 0,
+        price: netAmt.toFixed(3),
+        vat: tax > 0 && netAmt > 0 ? ((tax / netAmt) * 100).toFixed(2) : 0,
         total: totalAmt.toFixed(3)
     }];
 
@@ -1584,13 +1664,13 @@ function saveCashMemo(action_type){
         vehicleno: $('#cashmemo_car_no').val(),
         vehiclecolor: $('#cashmemo_color').val(),
         items: items,
-        subtotal: amt.toFixed(3),
+        subtotal: netAmt.toFixed(3),
         vat_total: tax.toFixed(3),
         grand_total: totalAmt.toFixed(3),
         total_discount: 0,
         total_discount_amount: 0,
         after_discount_amount: totalAmt.toFixed(3),
-        allItemSubtotal: amt.toFixed(3),
+        allItemSubtotal: netAmt.toFixed(3),
         action: 'SaveCashMemo'
     };
     $.post('/CashMemoController', data)

@@ -318,6 +318,7 @@ class VehiclesContractController
 		switch($action)
 		{
 			case 'SaveDirectContract':
+			case 'GenerateDirectContracts':
 			case 'SaveVehicleContract':
 			case 'saveTermsAndCondition':
 			case 'addTermsAndCondition':
@@ -1477,6 +1478,9 @@ class VehiclesContractController
                     $company_id = $data['company_id'] ?? ($_SESSION['company_id'] ?? 1);
                     $user_id = $this->user_id ?? ($_SESSION['user_id'] ?? 1);
                     $is_rentout = isset($data['is_rentout']) ? (int)$data['is_rentout'] : 0;
+                    $is_draft = !empty($data['is_draft']) ? 1 : 0;
+                    $draft_contract_id = !empty($data['draft_contract_id']) ? (int)$data['draft_contract_id'] : 0;
+                    $deposit_info = $data['deposit_info'] ?? [];
                     $booking_id = !empty($data['booking_id']) ? (int)$data['booking_id'] : 0;
                     $booking_ref_no = $data['booking_ref_no'] ?? '';
                     $quotation_number = $data['quotation_number'] ?? '';
@@ -1548,8 +1552,22 @@ class VehiclesContractController
                     foreach ($vehicles as $v) {
                         $vehicle_id = $v['vehicle_id'];
                         
-                        $agreement_no = $prefix . str_pad($nextNo, 4, '0', STR_PAD_LEFT);
-                        $nextNo++; // increment for next vehicle
+                        if ($is_draft === 1) {
+                            $agreement_no = 'DRAFT-' . date('ymdHis');
+                            if ($draft_contract_id > 0) {
+                                $stmtExistAgr = $this->varPDOModelObj->selectexecuteQuery(
+                                    "SELECT agreement_no FROM tbl_vehicle_rentout_contracts WHERE ids = :did AND agreement_status = 'Draft' LIMIT 1",
+                                    [':did' => $draft_contract_id]
+                                );
+                                $existAgr = $stmtExistAgr ? $stmtExistAgr->fetchColumn() : '';
+                                if ($existAgr && strpos((string)$existAgr, 'DRAFT-') === 0) {
+                                    $agreement_no = $existAgr;
+                                }
+                            }
+                        } else {
+                            $agreement_no = $prefix . str_pad($nextNo, 4, '0', STR_PAD_LEFT);
+                            $nextNo++; // increment for next vehicle
+                        }
 
                         // Fetch Vehicle
                         $stmtVeh = $this->varPDOModelObj->varDBPDO->prepare("
@@ -1593,7 +1611,8 @@ class VehiclesContractController
                             'total_amt' => number_format(($b_unit_price * (float)$duration) + (($b_unit_price * (float)$duration) * ((float)$b_vat_perc / 100)), 3, '.', ''),
                             'qtn_ref_no' => $quotation_number,
                             'booking_notes' => $b_notes,
-                            'otp_details' => ''
+                            'otp_details' => '',
+                            'deposit_info' => $deposit_info
                         ]);
 
                         $vehicle_accessories_details = json_encode([
@@ -1690,79 +1709,159 @@ class VehiclesContractController
                         }
                         $images_json = empty($rentout_images) ? '[]' : json_encode(array_values($rentout_images));
 
-                        // Save Contract
-                        $query = "INSERT INTO tbl_vehicle_rentout_contracts 
-                            (booking_ids, company_id, vehicle_id, customer_code, 
-                             agreement_date, service_start_date_time, service_end_date_time, 
-                             km_out, contract_details_json,
-                             vehicle_accessories_details, vehicle_rentout_images,
-                             hirer_signature, hirer_name, hirer_signature_date, hier_signature_status, hirer_signed_ip, hirer_signed_device,
-                             delivered_signature, delivered_signatory, delivered_signature_date, delivered_signature_status, delivered_signed_ip, delivered_signed_device,
-                             agreement_no, agreement_status,
-                             customer_name, customer_details, quotation_number, vehicle_category_id, vehicle_model_id, vehicle_no, vechile_details, service_type, terms_condition, driver_ids, driver_details,
-                             customer_driver_name, customer_driver_contact_number, customer_driver_attachments, log_json)
-                            VALUES 
-                            (:booking_ids, :company_id, :vehicle_id, :customer_code, 
-                             :agreement_date, :rent_from, :rent_to,
-                             :odo_out, :contract_details,
-                             :accessories, :images,
-                             :hirer_sign, :hirer_name, NOW(), :hirer_sign_status, :hirer_ip, :hirer_device,
-                             :delivery_sign, :delivery_name, NOW(), :delivery_sign_status, :delivery_ip, :delivery_device,
-                             :agreement_no, :agreement_status,
-                             :customer_name, :customer_details, :quotation_number, :category_id, :model_id, :veh_no, :vechile_details, :service_type, :terms_condition, :driver_ids, :driver_details,
-                             :cust_driver_name, :cust_driver_contact, :cust_driver_attachments, :log_json)";
-                             
-                        $params = [
-                            ':booking_ids' => $booking_id,
-                            ':company_id' => $company_id,
-                            ':vehicle_id' => $vehicle_id,
-                            ':customer_code' => $customer_code,
-                            ':agreement_date' => date('Y-m-d'),
-                            ':rent_from' => $from_date,
-                            ':rent_to' => $to_date,
-                            ':odo_out' => $odo_out,
-                            ':contract_details' => $contract_details,
-                            ':accessories' => $vehicle_accessories_details,
-                            ':images' => $images_json,
-                            ':hirer_sign' => $hirer_sign_path,
-                            ':hirer_name' => $hirer_name,
-                            ':hirer_sign_status' => $hirer_sign_path ? 'Yes' : 'No',
-                            ':hirer_ip' => $_SERVER['REMOTE_ADDR'] ?? '',
-                            ':hirer_device' => $_SERVER['HTTP_USER_AGENT'] ?? '',
-                            ':delivery_sign' => $delivery_sign_path,
-                            ':delivery_name' => $delivery_name,
-                            ':delivery_sign_status' => $delivery_sign_path ? 'Yes' : 'No',
-                            ':delivery_ip' => $_SERVER['REMOTE_ADDR'] ?? '',
-                            ':delivery_device' => $_SERVER['HTTP_USER_AGENT'] ?? '',
-                            ':agreement_no' => $agreement_no,
-                            ':agreement_status' => ($is_rentout == 1) ? 'Rentout' : 'Generated',
-                            ':customer_name' => $customer_name,
-                            ':customer_details' => $customer_details_json,
-                            ':quotation_number' => $quotation_number,
-                            ':category_id' => !empty($vData['category_id']) ? $vData['category_id'] : 0,
-                            ':model_id' => !empty($vData['model_id']) ? $vData['model_id'] : 0,
-                            ':veh_no' => $vData['veh_no'] ?? '',
-                            ':vechile_details' => $vechile_details_json,
-                            ':service_type' => $service_text,
-                            ':terms_condition' => $terms_condition,
-                            ':driver_ids' => !empty($driver_ids) ? $driver_ids : 0,
-                            ':driver_details' => $driver_details_json,
-                            ':cust_driver_name' => $cust_driver_name,
-                            ':cust_driver_contact' => $cust_driver_contact_no,
-                            ':cust_driver_attachments' => $cust_driver_attachments_json,
-                            ':log_json' => json_encode(['user_id' => (int)($this->user_id ?? ($_SESSION['user_id'] ?? 1)), 'datetime' => date('Y-m-d H:i:s')])
-                        ];
-                        
-                        if (!$this->varPDOModelObj->executeQuery($query, $params)) {
-                            $err = $this->varPDOModelObj->varDBPDO->errorInfo();
-                            throw new Exception("Insert failed: " . json_encode($err));
+                        // Save or Update Contract (Draft promotion / Draft update / New)
+                        $existingDraftRow = null;
+                        if ($draft_contract_id > 0) {
+                            $stmtDraft = $this->varPDOModelObj->selectexecuteQuery(
+                                "SELECT ids, hirer_signature, delivered_signature FROM tbl_vehicle_rentout_contracts WHERE ids = :did AND agreement_status = 'Draft' LIMIT 1",
+                                [':did' => $draft_contract_id]
+                            );
+                            $existingDraftRow = $stmtDraft ? $stmtDraft->fetch(PDO::FETCH_ASSOC) : null;
                         }
-                        $new_contract_id = $this->varPDOModelObj->varDBPDO->lastInsertId();
+
+                        if ($existingDraftRow) {
+                            if (empty($hirer_sign_path) && !empty($existingDraftRow['hirer_signature'])) {
+                                $hirer_sign_path = $existingDraftRow['hirer_signature'];
+                            }
+                            if (empty($delivery_sign_path) && !empty($existingDraftRow['delivered_signature'])) {
+                                $delivery_sign_path = $existingDraftRow['delivered_signature'];
+                            }
+                            $targetStatus = ($is_draft === 1) ? 'Draft' : (($is_rentout == 1) ? 'Rentout' : 'Generated');
+                            $updQuery = "UPDATE tbl_vehicle_rentout_contracts SET
+                                booking_ids = :booking_ids, company_id = :company_id, vehicle_id = :vehicle_id, customer_code = :customer_code,
+                                agreement_date = :agreement_date, service_start_date_time = :rent_from, service_end_date_time = :rent_to,
+                                km_out = :odo_out, contract_details_json = :contract_details,
+                                vehicle_accessories_details = :accessories, vehicle_rentout_images = :images,
+                                hirer_signature = :hirer_sign, hirer_name = :hirer_name, hirer_signature_date = NOW(), hier_signature_status = :hirer_sign_status, hirer_signed_ip = :hirer_ip, hirer_signed_device = :hirer_device,
+                                delivered_signature = :delivery_sign, delivered_signatory = :delivery_name, delivered_signature_date = NOW(), delivered_signature_status = :delivery_sign_status, delivered_signed_ip = :delivery_ip, delivered_signed_device = :delivery_device,
+                                agreement_no = :agreement_no, agreement_status = :agreement_status,
+                                customer_name = :customer_name, customer_details = :customer_details, quotation_number = :quotation_number,
+                                vehicle_category_id = :category_id, vehicle_model_id = :model_id, vehicle_no = :veh_no, vechile_details = :vechile_details,
+                                service_type = :service_type, terms_condition = :terms_condition, driver_ids = :driver_ids, driver_details = :driver_details,
+                                customer_driver_name = :cust_driver_name, customer_driver_contact_number = :cust_driver_contact, customer_driver_attachments = :cust_driver_attachments, log_json = :log_json
+                                WHERE ids = :draft_id";
+                            $updParams = [
+                                ':booking_ids' => $booking_id,
+                                ':company_id' => $company_id,
+                                ':vehicle_id' => $vehicle_id,
+                                ':customer_code' => $customer_code,
+                                ':agreement_date' => date('Y-m-d'),
+                                ':rent_from' => $from_date,
+                                ':rent_to' => $to_date,
+                                ':odo_out' => $odo_out,
+                                ':contract_details' => $contract_details,
+                                ':accessories' => $vehicle_accessories_details,
+                                ':images' => $images_json,
+                                ':hirer_sign' => $hirer_sign_path,
+                                ':hirer_name' => $hirer_name,
+                                ':hirer_sign_status' => $hirer_sign_path ? 'Yes' : 'No',
+                                ':hirer_ip' => $_SERVER['REMOTE_ADDR'] ?? '',
+                                ':hirer_device' => $_SERVER['HTTP_USER_AGENT'] ?? '',
+                                ':delivery_sign' => $delivery_sign_path,
+                                ':delivery_name' => $delivery_name,
+                                ':delivery_sign_status' => $delivery_sign_path ? 'Yes' : 'No',
+                                ':delivery_ip' => $_SERVER['REMOTE_ADDR'] ?? '',
+                                ':delivery_device' => $_SERVER['HTTP_USER_AGENT'] ?? '',
+                                ':agreement_no' => $agreement_no,
+                                ':agreement_status' => $targetStatus,
+                                ':customer_name' => $customer_name,
+                                ':customer_details' => $customer_details_json,
+                                ':quotation_number' => $quotation_number,
+                                ':category_id' => !empty($vData['category_id']) ? $vData['category_id'] : 0,
+                                ':model_id' => !empty($vData['model_id']) ? $vData['model_id'] : 0,
+                                ':veh_no' => $vData['veh_no'] ?? '',
+                                ':vechile_details' => $vechile_details_json,
+                                ':service_type' => $service_text,
+                                ':terms_condition' => $terms_condition,
+                                ':driver_ids' => !empty($driver_ids) ? $driver_ids : 0,
+                                ':driver_details' => $driver_details_json,
+                                ':cust_driver_name' => $cust_driver_name,
+                                ':cust_driver_contact' => $cust_driver_contact_no,
+                                ':cust_driver_attachments' => $cust_driver_attachments_json,
+                                ':log_json' => json_encode(['user_id' => (int)($this->user_id ?? ($_SESSION['user_id'] ?? 1)), 'datetime' => date('Y-m-d H:i:s')]),
+                                ':draft_id' => $draft_contract_id
+                            ];
+                            if (!$this->varPDOModelObj->executeQuery($updQuery, $updParams)) {
+                                $err = $this->varPDOModelObj->varDBPDO->errorInfo();
+                                throw new Exception("Draft update failed: " . json_encode($err));
+                            }
+                            $new_contract_id = $draft_contract_id;
+                            $draft_contract_id = 0; // only first vehicle reuses the draft row
+                        } else {
+                            // Save Contract
+                            $query = "INSERT INTO tbl_vehicle_rentout_contracts 
+                                (booking_ids, company_id, vehicle_id, customer_code, 
+                                 agreement_date, service_start_date_time, service_end_date_time, 
+                                 km_out, contract_details_json,
+                                 vehicle_accessories_details, vehicle_rentout_images,
+                                 hirer_signature, hirer_name, hirer_signature_date, hier_signature_status, hirer_signed_ip, hirer_signed_device,
+                                 delivered_signature, delivered_signatory, delivered_signature_date, delivered_signature_status, delivered_signed_ip, delivered_signed_device,
+                                 agreement_no, agreement_status,
+                                 customer_name, customer_details, quotation_number, vehicle_category_id, vehicle_model_id, vehicle_no, vechile_details, service_type, terms_condition, driver_ids, driver_details,
+                                 customer_driver_name, customer_driver_contact_number, customer_driver_attachments, log_json)
+                                VALUES 
+                                (:booking_ids, :company_id, :vehicle_id, :customer_code, 
+                                 :agreement_date, :rent_from, :rent_to,
+                                 :odo_out, :contract_details,
+                                 :accessories, :images,
+                                 :hirer_sign, :hirer_name, NOW(), :hirer_sign_status, :hirer_ip, :hirer_device,
+                                 :delivery_sign, :delivery_name, NOW(), :delivery_sign_status, :delivery_ip, :delivery_device,
+                                 :agreement_no, :agreement_status,
+                                 :customer_name, :customer_details, :quotation_number, :category_id, :model_id, :veh_no, :vechile_details, :service_type, :terms_condition, :driver_ids, :driver_details,
+                                 :cust_driver_name, :cust_driver_contact, :cust_driver_attachments, :log_json)";
+                                 
+                            $params = [
+                                ':booking_ids' => $booking_id,
+                                ':company_id' => $company_id,
+                                ':vehicle_id' => $vehicle_id,
+                                ':customer_code' => $customer_code,
+                                ':agreement_date' => date('Y-m-d'),
+                                ':rent_from' => $from_date,
+                                ':rent_to' => $to_date,
+                                ':odo_out' => $odo_out,
+                                ':contract_details' => $contract_details,
+                                ':accessories' => $vehicle_accessories_details,
+                                ':images' => $images_json,
+                                ':hirer_sign' => $hirer_sign_path,
+                                ':hirer_name' => $hirer_name,
+                                ':hirer_sign_status' => $hirer_sign_path ? 'Yes' : 'No',
+                                ':hirer_ip' => $_SERVER['REMOTE_ADDR'] ?? '',
+                                ':hirer_device' => $_SERVER['HTTP_USER_AGENT'] ?? '',
+                                ':delivery_sign' => $delivery_sign_path,
+                                ':delivery_name' => $delivery_name,
+                                ':delivery_sign_status' => $delivery_sign_path ? 'Yes' : 'No',
+                                ':delivery_ip' => $_SERVER['REMOTE_ADDR'] ?? '',
+                                ':delivery_device' => $_SERVER['HTTP_USER_AGENT'] ?? '',
+                                ':agreement_no' => $agreement_no,
+                                ':agreement_status' => ($is_draft === 1) ? 'Draft' : (($is_rentout == 1) ? 'Rentout' : 'Generated'),
+                                ':customer_name' => $customer_name,
+                                ':customer_details' => $customer_details_json,
+                                ':quotation_number' => $quotation_number,
+                                ':category_id' => !empty($vData['category_id']) ? $vData['category_id'] : 0,
+                                ':model_id' => !empty($vData['model_id']) ? $vData['model_id'] : 0,
+                                ':veh_no' => $vData['veh_no'] ?? '',
+                                ':vechile_details' => $vechile_details_json,
+                                ':service_type' => $service_text,
+                                ':terms_condition' => $terms_condition,
+                                ':driver_ids' => !empty($driver_ids) ? $driver_ids : 0,
+                                ':driver_details' => $driver_details_json,
+                                ':cust_driver_name' => $cust_driver_name,
+                                ':cust_driver_contact' => $cust_driver_contact_no,
+                                ':cust_driver_attachments' => $cust_driver_attachments_json,
+                                ':log_json' => json_encode(['user_id' => (int)($this->user_id ?? ($_SESSION['user_id'] ?? 1)), 'datetime' => date('Y-m-d H:i:s')])
+                            ];
+                            
+                            if (!$this->varPDOModelObj->executeQuery($query, $params)) {
+                                $err = $this->varPDOModelObj->varDBPDO->errorInfo();
+                                throw new Exception("Insert failed: " . json_encode($err));
+                            }
+                            $new_contract_id = $this->varPDOModelObj->varDBPDO->lastInsertId();
+                        }
                         
                         if ($new_contract_id) {
                             $contract_ids[] = $new_contract_id;
 
-                            if ($booking_id > 0) {
+                            if ($is_draft === 0 && $booking_id > 0) {
                                 $newBookStatus = ($is_rentout == 1) ? 'Rentout' : 'Confirmed';
                                 $this->varPDOModelObj->executeQuery(
                                     "UPDATE tbl_vehicle_bookings SET book_status = :book_status WHERE ids = :booking_id",
@@ -1770,8 +1869,8 @@ class VehiclesContractController
                                 );
                             }
                             
-                            // Update vehicle status to Rentout if requested
-                            if ($is_rentout == 1) {
+                            // Update vehicle status to Rentout if requested (never for drafts)
+                            if ($is_draft === 0 && $is_rentout == 1) {
                                 $oldStatusStmt = $this->varPDOModelObj->selectexecuteQuery("SELECT vehicle_status FROM tbl_vehicles WHERE ids = :vid", [':vid' => intval($vehicle_id)]);
                                 $old_status = $oldStatusStmt ? ($oldStatusStmt->fetchColumn() ?: 'Available') : 'Available';
                                 // 1. Update Vehicle Status
@@ -1832,7 +1931,8 @@ class VehiclesContractController
                     
                     echo json_encode([
                         'status' => true,
-                        'message' => 'Contracts generated successfully',
+                        'is_draft' => $is_draft,
+                        'message' => ($is_draft === 1) ? 'Contract saved as draft successfully' : 'Contracts generated successfully',
                         'contract_ids' => $contract_ids,
                         'contracts' => [
                             [
@@ -1848,6 +1948,91 @@ class VehiclesContractController
                         $this->varPDOModelObj->varDBPDO->rollBack();
                     }
                     echo json_encode(['status' => false, 'message' => 'Error: ' . $e->getMessage()]);
+                }
+                break;
+
+            case 'ListDirectContractDrafts':
+                try {
+                    $reqData = json_decode($this->json, true);
+                    if (!is_array($reqData)) $reqData = $_POST;
+                    $compId = $reqData['company_id'] ?? ($_GET['company_id'] ?? '');
+                    $sql = "SELECT r.ids, r.agreement_no, r.agreement_date, r.company_id, co.company_name,
+                                   r.customer_code, r.customer_name, r.customer_details,
+                                   cust.customer_mobile AS customer_mobile, cust.customer_cr_cpr AS customer_cpr,
+                                   r.vehicle_id, r.vehicle_no, r.vechile_details,
+                                   r.service_start_date_time, r.service_end_date_time,
+                                   r.contract_details_json, r.log_json
+                            FROM tbl_vehicle_rentout_contracts r
+                            LEFT JOIN tbl_company co ON co.ids = r.company_id
+                            LEFT JOIN customer_details cust ON cust.customer_id = r.customer_code
+                            WHERE r.agreement_status = 'Draft'";
+                    $p = [];
+                    if (!empty($compId) && $compId !== 'all') {
+                        $sql .= " AND r.company_id = :cid";
+                        $p[':cid'] = $compId;
+                    }
+                    $sql .= " ORDER BY r.ids DESC";
+                    $st = $this->varPDOModelObj->selectexecuteQuery($sql, $p);
+                    $rows = $st ? ($st->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
+                    echo json_encode(['status' => true, 'data' => $rows]);
+                } catch (Exception $e) {
+                    echo json_encode(['status' => false, 'message' => $e->getMessage(), 'data' => []]);
+                }
+                break;
+
+            case 'GetDirectContractDraft':
+                try {
+                    $reqData = json_decode($this->json, true);
+                    if (!is_array($reqData)) $reqData = $_POST;
+                    $draftId = (int)($reqData['draft_id'] ?? ($_GET['draft_id'] ?? 0));
+                    if ($draftId <= 0) {
+                        echo json_encode(['status' => false, 'message' => 'Invalid draft ID']);
+                        break;
+                    }
+                    $st = $this->varPDOModelObj->selectexecuteQuery(
+                        "SELECT r.*, v.model_names, v.vehicle_color, v.vehicle_year, v.chassis_number, v.image_json, v.next_insurance_date, v.next_passing_date, v.other_details_json, v.vehicle_status, vc.category_name
+                         FROM tbl_vehicle_rentout_contracts r
+                         LEFT JOIN tbl_vehicles v ON v.ids = r.vehicle_id
+                         LEFT JOIN tbl_vehicle_category vc ON vc.ids = v.category_id
+                         WHERE r.ids = :did AND r.agreement_status = 'Draft' LIMIT 1",
+                        [':did' => $draftId]
+                    );
+                    $row = $st ? $st->fetch(PDO::FETCH_ASSOC) : null;
+                    if (!$row) {
+                        echo json_encode(['status' => false, 'message' => 'Draft contract not found']);
+                        break;
+                    }
+                    $custFull = [];
+                    if (!empty($row['customer_code'])) {
+                        $stCust = $this->varPDOModelObj->selectexecuteQuery(
+                            "SELECT * FROM customer_details WHERE customer_id = :ccode LIMIT 1",
+                            [':ccode' => $row['customer_code']]
+                        );
+                        $custFull = $stCust ? ($stCust->fetch(PDO::FETCH_ASSOC) ?: []) : [];
+                    }
+                    $row['customer_full'] = $custFull;
+                    echo json_encode(['status' => true, 'data' => $row]);
+                } catch (Exception $e) {
+                    echo json_encode(['status' => false, 'message' => $e->getMessage()]);
+                }
+                break;
+
+            case 'DeleteDirectContractDraft':
+                try {
+                    $reqData = json_decode($this->json, true);
+                    if (!is_array($reqData)) $reqData = $_POST;
+                    $draftId = (int)($reqData['draft_id'] ?? 0);
+                    if ($draftId <= 0) {
+                        echo json_encode(['status' => false, 'message' => 'Invalid draft ID']);
+                        break;
+                    }
+                    $ok = $this->varPDOModelObj->executeQuery(
+                        "DELETE FROM tbl_vehicle_rentout_contracts WHERE ids = :did AND agreement_status = 'Draft'",
+                        [':did' => $draftId]
+                    );
+                    echo json_encode(['status' => (bool)$ok, 'message' => $ok ? 'Draft deleted' : 'Failed to delete draft']);
+                } catch (Exception $e) {
+                    echo json_encode(['status' => false, 'message' => $e->getMessage()]);
                 }
                 break;
 			default:

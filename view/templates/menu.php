@@ -46,7 +46,7 @@
        </li>
 
        <!-- Contracts -->
-       <li class="menu-item <?php if (in_array($menuRoute, ['ContractList', 'VehicleReplacement', 'ReturnReport', 'ContractHistoryReport', 'ContractReturnOverdueReport', 'ContractFinancialReport'], true) || in_array($menuSubCode, ['3-4', '3-12', '3-13', '6-2', '6-7', '6-10'], true)) {
+       <li class="menu-item <?php if (in_array($menuRoute, ['ContractList', 'DraftContracts', 'VehicleReplacement', 'ReturnReport', 'ContractHistoryReport', 'ContractReturnOverdueReport', 'ContractFinancialReport'], true) || in_array($menuSubCode, ['3-4', '3-12', '3-13', '3-14', '6-2', '6-7', '6-10'], true)) {
                               echo 'active';
                             } ?>" data-permission="contract_list_access,expected_returns_access,contract_history_report_access">
          <a href="javascript:void(0)" class="menu-link menu-toggle">
@@ -60,6 +60,14 @@
              <a href="/ContractList?val=<?php echo $this->encryption->encrypt('3,3-4'); ?>" class="menu-link">
                <i class="menu-icon icon-base ri ri-file-list-3-line"></i>
                <div data-i18n="Contract List">Contract List</div>
+             </a>
+           </li>
+           <li class="menu-item <?php if ($menuRoute === 'DraftContracts' || $menuSubCode == '3-14') {
+                                  echo 'active';
+                                } ?>" data-permission="contract_list_access">
+             <a href="/DraftContracts?val=<?php echo $this->encryption->encrypt('3,3-14'); ?>" class="menu-link">
+               <i class="menu-icon icon-base ri ri-draft-line"></i>
+               <div data-i18n="Draft Contracts">Draft Contracts</div>
              </a>
            </li>
            <li class="menu-item <?php if ($menuRoute === 'VehicleReplacement' || $menuSubCode == '3-12') {
@@ -353,6 +361,12 @@
                         <div data-i18n="Fund Flow Report">Fund Flow Report</div>
                       </a>
                     </li>
+                     <li class="menu-item <?php if ($decrypt[0] == '6-11' || $menuRoute === 'AgreementStatusReport') { echo 'active'; } ?>">
+                      <a href="/AgreementStatusReport?val=<?php echo $this->encryption->encrypt('6,6-11'); ?>" class="menu-link">
+                        <i class="menu-icon icon-base ri ri-file-list-2-line"></i>
+                        <div data-i18n="Agreement Status Report">Agreement Status Report</div>
+                      </a>
+                    </li>
                  </ul>
         </li>
 
@@ -494,6 +508,7 @@ if (empty($_GET['embed_return']) || $_GET['embed_return'] !== '1') {
         'ContractHistoryReport'       => ['Contract & Replacement History', 'Audit trail of contracts and vehicle replacements.', 'ri-history-line'],
         'ContractReturnOverdueReport' => ['Contract Return & Overdue Report', 'Track contract returns and overdue charges.', 'ri-time-line'],
         'ContractFinancialReport'     => ['Contract Financials & Status Report', 'Overview of contract statuses, agreed totals, collections, overdue charges, invoices, and balances.', 'ri-funds-box-line'],
+        'AgreementStatusReport'       => ['Agreement Status Report', 'Filter rental agreements by date range and status with PDF & Excel export.', 'ri-file-list-2-line'],
         'OverdueRules'                => ['Business Rules', 'Reference guide for grace periods, model pricing, and overdue formulas.', 'ri-scales-3-line'],
     ];
     if (isset($routeHeaderMap[$reqPath])) {

@@ -39,6 +39,7 @@
       </div>
       
       <div class="modal-body p-0">
+        <input type="hidden" id="dc_draft_contract_id" value="">
         
         <div class="bs-stepper wizard-modern mt-2" id="dcWizard">
           <!-- DYNAMIC HEADER INJECTED BY JS -->
@@ -58,6 +59,9 @@
           <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
         </div>
         <div class="d-flex gap-2">
+          <button type="button" class="btn btn-warning px-4 ladda-button" id="btn_save_draft_dc_contract">
+              <i class="ri-draft-line me-1"></i> <span class="ladda-label">Save as Draft</span>
+          </button>
           <button type="button" class="btn btn-success px-4 ladda-button d-none" id="btn_save_dc_contract">
               <span class="ladda-label">Save Contract</span>
           </button>
@@ -196,6 +200,53 @@
                         <div class="col-4 mb-2">
                             <small class="text-muted d-block">Remarks</small>
                             <strong class="d-block" id="dc_b_notes" style="white-space: pre-wrap; font-size:11px;"></strong>
+                        </div>
+                    </div>
+                </fieldset>
+            </div>
+            <div class="col-12">
+                <fieldset class="border rounded p-3" style="background-color: #f0fdf4; border-color: #bbf7d0 !important;">
+                    <legend class="fw-bold text-success w-auto px-2 mb-0" style="font-size:13px; float:none; line-height:1;">
+                        <i class="ri-safe-2-line me-1"></i>Deposit Collection (Optional)
+                    </legend>
+                    <div class="row g-2 mt-1">
+                        <div class="col-md-3">
+                            <label class="form-label form-label-sm mb-1 fw-semibold" for="dc_dep_type">Deposit Type</label>
+                            <select id="dc_dep_type" class="form-select form-select-sm bg-white">
+                                <option value="SECURITY DEPOSIT" selected>SECURITY DEPOSIT</option>
+                                <option value="ADVANCE DEPOSIT">ADVANCE DEPOSIT</option>
+                                <option value="KEY / CARD DEPOSIT">KEY / CARD DEPOSIT</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label form-label-sm mb-1 fw-semibold" for="dc_dep_payment_mode">Payment Mode</label>
+                            <select id="dc_dep_payment_mode" class="form-select form-select-sm bg-white">
+                                <option value="Cash" selected>CASH</option>
+                                <option value="Card">CARD</option>
+                                <option value="Bank Transfer">BANK TRANSFER</option>
+                                <option value="Benefit Pay">BENEFIT PAY</option>
+                                <option value="Cheque">CHEQUE</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label form-label-sm mb-1 fw-semibold" for="dc_dep_amount">Deposit Amount (BHD)</label>
+                            <input type="number" step="0.001" min="0" id="dc_dep_amount" class="form-control form-control-sm fw-bold text-end bg-white" value="0.000" style="border-color: #4ade80;">
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label form-label-sm mb-1 fw-semibold" for="dc_dep_note">Note / Remarks</label>
+                            <input type="text" id="dc_dep_note" class="form-control form-control-sm bg-white" placeholder="Deposit remarks...">
+                        </div>
+                        <div class="col-md-4 dc-dep-cheque-field d-none">
+                            <label class="form-label form-label-sm mb-1 fw-semibold" for="dc_dep_cheque_no">Cheque No.</label>
+                            <input type="text" id="dc_dep_cheque_no" class="form-control form-control-sm bg-white" placeholder="Cheque No.">
+                        </div>
+                        <div class="col-md-4 dc-dep-cheque-field d-none">
+                            <label class="form-label form-label-sm mb-1 fw-semibold" for="dc_dep_cheque_date">Cheque Date</label>
+                            <input type="date" id="dc_dep_cheque_date" class="form-control form-control-sm bg-white">
+                        </div>
+                        <div class="col-md-4 dc-dep-cheque-field d-none">
+                            <label class="form-label form-label-sm mb-1 fw-semibold" for="dc_dep_cheque_bank">Cheque Bank</label>
+                            <input type="text" id="dc_dep_cheque_bank" class="form-control form-control-sm bg-white" placeholder="Bank Name">
                         </div>
                     </div>
                 </fieldset>
@@ -615,6 +666,41 @@
                         <i class="ri-save-line me-1"></i> Save Conditions
                     </button>
                 </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Saved Direct Contract Drafts Modal -->
+<div class="modal fade" id="dcDraftsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header bg-warning bg-opacity-25 border-bottom">
+                <h5 class="modal-title fw-bold text-dark"><i class="ri-draft-line me-1"></i> Saved Draft Contracts</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body p-3">
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width: 40px;">#</th>
+                                <th>DRAFT DETAILS</th>
+                                <th>CUSTOMER</th>
+                                <th>VEHICLE &amp; RATE</th>
+                                <th>PERIOD</th>
+                                <th class="text-end">TOTAL</th>
+                                <th class="text-center" style="width: 130px;">ACTIONS</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dcDraftsTableBody">
+                            <tr><td colspan="7" class="text-center text-muted py-3">Loading drafts...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>

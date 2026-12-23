@@ -33,7 +33,10 @@ $defaultCompanyId = !empty($allowedCompanies) ? $allowedCompanies[0]['ids'] : $l
 $isMultiCompany = count($allowedCompanies) > 1;
 ?>
 <div class="container-fluid px-2 mt-1">
-  <div class="d-flex justify-content-end align-items-center mb-2">
+  <div class="d-flex justify-content-end align-items-center gap-2 mb-2">
+    <button type="button" id="btnDirectContractDrafts" class="btn btn-sm btn-outline-warning">
+      <i class="ri-draft-line me-1"></i> Draft Contracts <span id="dcDraftCountBadge" class="badge bg-warning text-dark ms-1">0</span>
+    </button>
     <button type="button" id="btnDirectContractSettings" class="btn btn-sm btn-outline-primary btn-open-contract-conditions">
       <i class="ri-settings-4-line me-1"></i> Contract Settings (Conditions)
     </button>
@@ -181,15 +184,19 @@ $isMultiCompany = count($allowedCompanies) > 1;
 
       <!-- Section 2: Contract Details -->
       <div id="step-booking-details" class="card shadow-xs border mb-3">
-        <div class="card-header py-2 px-3 bg-light border-bottom d-flex justify-content-between align-items-center">
-          <span class="fw-bold text-primary"><i class="ri-calendar-event-line me-1"></i> 2. Contract Details</span>
-          <span class="badge bg-label-primary fs-6">Total: <span id="lineTotal">0.000</span></span>
+        <div class="card-header py-2 px-3 bg-light border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div class="d-flex align-items-center gap-2">
+            <span class="fw-bold text-primary"><i class="ri-calendar-event-line me-1"></i> 2. Contract Details</span>
+            <span id="dc_duration_rule_flag" class="badge bg-label-info" style="font-size: 11px;">Enter From Date + Duration or To Date</span>
+          </div>
+          <span class="badge bg-primary text-white px-3 py-1 fw-bold" style="font-size: 14px;">Total: <span id="lineTotal">0.000</span> BHD</span>
         </div>
         <div class="card-body p-3">
           <input type="hidden" id="quotationRef">
           <input type="hidden" id="ModelRef" class="watch-field">
 
-          <div class="row g-3">
+          <!-- Row 1: Vehicle & Rate Setup -->
+          <div class="row g-3 mb-2">
             <div class="col-12 col-md-3">
               <label class="form-label small mb-1 fw-semibold text-primary">Car # (Quick Select)</label>
               <div class="input-group input-group-sm">
@@ -201,20 +208,11 @@ $isMultiCompany = count($allowedCompanies) > 1;
               <small id="quickCarFeedback" class="d-block mt-1"></small>
             </div>
             <div class="col-12 col-md-3">
-              <label class="form-label small mb-1">Vehicle Model <span class="text-muted">(Optional)</span></label>
+              <label class="form-label small mb-1 fw-semibold">Vehicle Model <span class="text-muted fw-normal">(Optional)</span></label>
               <div id="dropdownContainer" class="w-100"></div>
             </div>
-            <div class="col-12 col-md-3">
-              <label class="form-label small mb-1">From Date <span class="text-danger">*</span></label>
-              <input type="text" class="from_datetime form-control form-control-sm watch-field datetime_col" placeholder="DD-MM-YYYY HH:mm" maxlength="16">
-            </div>
-            <div class="col-12 col-md-3">
-              <label class="form-label small mb-1">To Date <span class="text-danger">*</span></label>
-              <input type="text" class="to_datetime form-control form-control-sm watch-field datetime_col" placeholder="DD-MM-YYYY HH:mm" maxlength="16">
-            </div>
-
             <div class="col-6 col-md-3">
-              <label class="form-label small mb-1">Type <span class="text-danger">*</span></label>
+              <label class="form-label small mb-1 fw-semibold">Rate Type <span class="text-danger">*</span></label>
               <select class="rate_type form-control form-control-sm watch-field">
                 <option value="0">Select</option>
                 <option value="hour">Hourly</option>
@@ -223,38 +221,61 @@ $isMultiCompany = count($allowedCompanies) > 1;
                 <option value="month">Monthly</option>
               </select>
             </div>
-
             <div class="col-6 col-md-3">
-              <label class="form-label small mb-1">Service <span class="text-danger">*</span></label>
+              <label class="form-label small mb-1 fw-semibold">Service <span class="text-danger">*</span></label>
               <select class="service form-control form-control-sm watch-field">
                 <option value="0">Select Service</option>
                 <option value="1" data-id="10">Rental Without Driver</option>
                 <option value="2" data-id="0">Rental With Driver</option>
               </select>
             </div>
+          </div>
 
-            <div class="col-4 col-md-2">
-              <label class="form-label small mb-1">Duration <span class="text-danger">*</span></label>
-              <input type="number" class="duration nav form-control form-control-sm" value="0">
+          <!-- Row 2: Dates, Duration & Pricing -->
+          <div class="row g-3 mb-2 p-2 rounded border" style="background-color: #f8faff; border-color: #dbeafe !important;">
+            <div class="col-12 col-md-3">
+              <label class="form-label small mb-1 fw-semibold">From Date <span class="text-danger">*</span></label>
+              <input type="text" class="from_datetime form-control form-control-sm watch-field datetime_col bg-white" placeholder="DD-MM-YYYY HH:mm" maxlength="16">
             </div>
-
-            <div class="col-4 col-md-2">
-              <label class="form-label small mb-1">Unit Price <span class="text-danger">*</span></label>
-              <div style="position:relative;">
-                <span class="min-price-text badge bg-danger" style="position:absolute; top:-8px; right:8px; font-size:10px; z-index:2;">Min: 0.000</span>
-                <input type="number" class="price nav form-control form-control-sm" value="0" style="padding-top:12px;">
+            <div class="col-6 col-md-2">
+              <label class="form-label small mb-1 fw-semibold text-primary">Duration <span class="text-danger">*</span></label>
+              <input type="number" min="0" class="duration nav form-control form-control-sm fw-bold bg-white" value="0" style="border-color: #60a5fa;">
+            </div>
+            <div class="col-12 col-md-3">
+              <label class="form-label small mb-1 fw-semibold">To Date <span class="text-danger">*</span> <small class="text-muted fw-normal">(Auto / Editable)</small></label>
+              <input type="text" class="to_datetime form-control form-control-sm watch-field datetime_col bg-white" placeholder="DD-MM-YYYY HH:mm" maxlength="16">
+            </div>
+            <div class="col-6 col-md-2">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <label class="form-label small mb-0 fw-semibold">Unit Price <span class="text-danger">*</span></label>
+                <span class="min-price-text badge bg-danger" style="font-size:10px;">Min: 0.000</span>
               </div>
+              <input type="number" step="0.001" min="0" class="price nav form-control form-control-sm fw-bold bg-white" value="0">
               <input type="hidden" class="minprice nav form-control">
             </div>
-
-            <div class="col-4 col-md-2">
-              <label class="form-label small mb-1">VAT %</label>
-              <input type="number" class="vat nav form-control form-control-sm" value="10">
+            <div class="col-6 col-md-2">
+              <label class="form-label small mb-1 fw-semibold">VAT %</label>
+              <input type="number" step="0.01" min="0" class="vat nav form-control form-control-sm bg-white" value="10">
             </div>
+          </div>
 
-            <div class="col-12">
-              <label class="form-label small mb-1">Booking Notes</label>
-              <textarea id="booking_notes" class="form-control form-control-sm" rows="2" placeholder="Booking notes if any..."></textarea>
+          <!-- Row 3: Notes & Flagged Summary -->
+          <div class="row g-3 align-items-end">
+            <div class="col-12 col-md-8">
+              <label class="form-label small mb-1 fw-semibold">Booking Notes</label>
+              <textarea id="booking_notes" class="form-control form-control-sm" rows="1" placeholder="Booking notes if any..."></textarea>
+            </div>
+            <div class="col-12 col-md-4">
+              <div class="d-flex align-items-center justify-content-between px-3 py-2 rounded border border-primary bg-white shadow-xs">
+                <div>
+                  <div class="text-muted" style="font-size: 11px;">Summary</div>
+                  <div id="dc_summary_flag" class="fw-semibold text-dark" style="font-size: 12px;">-</div>
+                </div>
+                <div class="text-end">
+                  <div class="text-uppercase text-muted fw-semibold" style="font-size: 10px;">Contract Total</div>
+                  <div class="fw-bolder text-primary" style="font-size: 17px; line-height: 1.1;"><span id="lineTotalSummary">0.000</span> BHD</div>
+                </div>
+              </div>
             </div>
           </div>
         </div>

@@ -12,7 +12,7 @@ $pdo = $db->pdo;
 $companies = $pdo->query("SELECT ids, company_name FROM tbl_company WHERE status = 'Active' ORDER BY ids ASC")->fetchAll(PDO::FETCH_ASSOC);
 
 $cfCompanyId = !empty($_SESSION['company_id']) ? (int)$_SESSION['company_id'] : 1;
-$cfPrintSettings = getPrintSettings(null, $cfCompanyId);
+$cfPrintSettings = getPrintSettings($pdo, $cfCompanyId);
 ?>
 <!doctype html>
 <html lang="en" class="layout-navbar-fixed layout-menu-fixed layout-wide" dir="ltr" data-skin="default" data-bs-theme="light" data-assets-path="<?= $_ENV['BASE_URL'] ?>assets/" data-template="horizontal-menu-template-no-customizer">
@@ -41,19 +41,19 @@ $cfPrintSettings = getPrintSettings(null, $cfCompanyId);
         }
         #tblContractFinancials { font-size: 12.5px; }
         #tblContractFinancials > thead > tr > th {
-            background-color: #eef3fc !important;
-            color: #1b3d94 !important;
-            border-bottom: 2px solid #1b3d94 !important;
+            background-color: var(--brand-tint, #eef3fc) !important;
+            color: var(--brand-primary, #1b3d94) !important;
+            border-bottom: 2px solid var(--brand-primary, #1b3d94) !important;
             font-weight: 600 !important;
             text-transform: uppercase !important;
             font-size: 0.76rem !important;
             white-space: nowrap;
         }
         #tblContractFinancials tfoot td {
-            background-color: #eef3fc !important;
-            border-top: 2px solid #1b3d94 !important;
+            background-color: var(--brand-tint, #eef3fc) !important;
+            border-top: 2px solid var(--brand-primary, #1b3d94) !important;
             font-weight: 700;
-            color: #1b3d94;
+            color: var(--brand-primary, #1b3d94);
         }
     </style>
 </head>
@@ -264,7 +264,7 @@ $cfPrintSettings = getPrintSettings(null, $cfCompanyId);
 <div class="modal fade" id="cfContractLedgerModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog modal-xl modal-dialog-scrollable" style="max-width:95%;">
     <div class="modal-content">
-      <div class="modal-header text-white py-2" style="background: linear-gradient(135deg, #1b3d94, #2563eb);">
+      <div class="modal-header text-white py-2" style="background: var(--brand-menu-active, linear-gradient(135deg, var(--brand-primary, #1b3d94), var(--brand-primary-hover, #2563eb)));">
         <div>
           <h5 class="mb-0 text-white"><i class="ri-book-open-line me-1"></i> Contract Ledger — <span id="cf_led_agr">-</span></h5>
           <small class="text-white-50">Customer: <span id="cf_led_cust" class="fw-bold text-white">-</span></small>
@@ -420,7 +420,7 @@ $(function() {
                 render: (d, t, r) => `<button type="button" class="btn btn-outline-primary btn-xs cf-open-ledger" data-id="${d}" title="View Contract Ledger"><i class="ri-book-open-line"></i></button>`
             }
         ],
-        language: { search: '_INPUT_', searchPlaceholder: 'Search agreement, customer, vehicle...' }
+        language: { search: '_INPUT_', searchPlaceholder: 'Search agreement, name, mobile, CPR, vehicle #...' }
     });
 
     function loadReport() {
@@ -546,8 +546,9 @@ $(function() {
             tB += parseFloat(r.balance || 0);
             return `<tr><td>${i+1}</td><td>${esc(r.agreement_no)}</td><td>${esc(r.agreement_status)}</td><td>${esc(r.payment_status)}</td><td>${esc(r.customer_name)} (${esc(r.customer_code)})</td><td>${esc(r.vehicle_no)}</td><td style="text-align:right;">${parseFloat(r.agreed_total||0).toFixed(3)}</td><td style="text-align:right;">${parseFloat(r.collected||0).toFixed(3)}</td><td style="text-align:right;">${parseFloat(r.overdue_amount||0).toFixed(3)}</td><td style="text-align:right;font-weight:bold;">${parseFloat(r.balance||0).toFixed(3)}</td></tr>`;
         }).join('');
-        const xls = `<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"><style>table{border-collapse:collapse;font-family:Arial,sans-serif;font-size:11pt;}th,td{border:1px solid #cbd5e1;padding:5px 8px;}th{background:#eef3fc;color:#1b3d94;}</style></head><body><table>
-            <tr><td colspan="10" style="font-size:14pt;font-weight:bold;color:#1b3d94;border:none;">${esc(ps.company_name || 'FAST LINK CAR RENTAL')} — Contract Financials & Status Report</td></tr>
+        const accentHex = ps.accent_color || '#1b3d94';
+        const xls = `<html xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"><style>table{border-collapse:collapse;font-family:Arial,sans-serif;font-size:11pt;}th,td{border:1px solid #cbd5e1;padding:5px 8px;}th{background:#f4f6fa;color:${accentHex};}</style></head><body><table>
+            <tr><td colspan="10" style="font-size:14pt;font-weight:bold;color:${accentHex};border:none;">${esc(ps.company_name || 'FAST LINK CAR RENTAL')} — Contract Financials & Status Report</td></tr>
             <tr><td colspan="10" style="font-size:10pt;color:#475569;border:none;">As of Date: ${esc(k.as_of_date || $('#cf_as_of_date').text())} | Contracts: ${k.total_contracts || 0} | Collected: ${parseFloat(k.total_collected||0).toFixed(3)} BHD | Outstanding: ${parseFloat(k.total_outstanding||0).toFixed(3)} BHD</td></tr>
             <tr><th>#</th><th>Agreement No</th><th>Contract Status</th><th>Payment Status</th><th>Customer</th><th>Vehicle</th><th>Agreed (BHD)</th><th>Collected (BHD)</th><th>Overdue (BHD)</th><th>Balance (BHD)</th></tr>
             ${rowsHtml}
@@ -597,12 +598,17 @@ $(function() {
                 parseFloat(r.balance || 0).toFixed(3)
             ];
         });
+        const tintRgb = [
+            Math.round(accentRgb[0] * 0.10 + 255 * 0.90),
+            Math.round(accentRgb[1] * 0.10 + 255 * 0.90),
+            Math.round(accentRgb[2] * 0.10 + 255 * 0.90)
+        ];
         bodyRows.push([
-            { content: 'Totals (BHD)', colSpan: 4, styles: { halign: 'right', fontStyle: 'bold', fillColor: [238, 243, 252] } },
-            { content: tA.toFixed(3), styles: { halign: 'right', fontStyle: 'bold', fillColor: [238, 243, 252] } },
-            { content: tC.toFixed(3), styles: { halign: 'right', fontStyle: 'bold', fillColor: [238, 243, 252] } },
-            { content: tO.toFixed(3), styles: { halign: 'right', fontStyle: 'bold', fillColor: [238, 243, 252] } },
-            { content: tB.toFixed(3), styles: { halign: 'right', fontStyle: 'bold', fillColor: [238, 243, 252] } }
+            { content: 'Totals (BHD)', colSpan: 4, styles: { halign: 'right', fontStyle: 'bold', fillColor: tintRgb } },
+            { content: tA.toFixed(3), styles: { halign: 'right', fontStyle: 'bold', fillColor: tintRgb } },
+            { content: tC.toFixed(3), styles: { halign: 'right', fontStyle: 'bold', fillColor: tintRgb } },
+            { content: tO.toFixed(3), styles: { halign: 'right', fontStyle: 'bold', fillColor: tintRgb } },
+            { content: tB.toFixed(3), styles: { halign: 'right', fontStyle: 'bold', fillColor: tintRgb } }
         ]);
 
         doc.autoTable({

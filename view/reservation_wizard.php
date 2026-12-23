@@ -1678,6 +1678,62 @@ function openVehicleModal(images) {
     ).show();
 }
  let DecimalPositions = 3;  
+function formatJSDateToDDMMYYYYHHmm(dt) {
+    if (!(dt instanceof Date) || isNaN(dt.getTime())) return '';
+    const dd = String(dt.getDate()).padStart(2, '0');
+    const mm = String(dt.getMonth() + 1).padStart(2, '0');
+    const yyyy = dt.getFullYear();
+    const hh = String(dt.getHours()).padStart(2, '0');
+    const min = String(dt.getMinutes()).padStart(2, '0');
+    return `${dd}-${mm}-${yyyy} ${hh}:${min}`;
+}
+
+function recalcLineTotalOnly() {
+    const dur = parseFloat($('.duration').val()) || 0;
+    const price = parseFloat($('.price').val()) || 0;
+    const vat = parseFloat($('.vat').val()) || 0;
+    const total = (price * 1 * dur) * (1 + vat / 100);
+    $('#lineTotal').text(total.toFixed(DecimalPositions));
+
+    const serviceText = $.trim($('.service option:selected').text() || '');
+    const isWithDriver = serviceText.toLowerCase().includes('with driver') && !serviceText.toLowerCase().includes('without driver');
+    if ($('#res_duration_rule_flag').length && $('.service').val() && $('.service').val() !== '0') {
+        $('#res_duration_rule_flag').text(isWithDriver ? 'Inclusive Days (With Driver)' : 'Standard Days (Without Driver)');
+    }
+}
+
+function updateToDateFromDuration() {
+    const from = parseDDMMYYYYtoJSDate($('.from_datetime').val());
+    const dur = parseFloat($('.duration').val()) || 0;
+    const rateType = $('.rate_type').val();
+    const serviceText = ($('.service option:selected').text() || '').toLowerCase();
+    const isWithDriver = serviceText.includes('with driver') && !serviceText.includes('without driver');
+
+    if (from && !isNaN(from.getTime()) && dur > 0 && rateType && rateType !== '0') {
+        const to = new Date(from.getTime());
+        if (rateType === 'hour') {
+            to.setHours(to.getHours() + Math.ceil(dur));
+        } else if (rateType === 'day') {
+            const addDays = isWithDriver ? Math.max(0, Math.round(dur) - 1) : Math.round(dur);
+            to.setDate(to.getDate() + addDays);
+        } else if (rateType === 'week') {
+            to.setDate(to.getDate() + Math.round(dur * 7));
+        } else if (rateType === 'month') {
+            to.setDate(to.getDate() + Math.round(dur * 30));
+        }
+
+        const formattedTo = formatJSDateToDDMMYYYYHHmm(to);
+        if (formattedTo) {
+            $('.to_datetime').val(formattedTo);
+            const toEl = document.querySelector('.to_datetime');
+            if (toEl && toEl._flatpickr) {
+                toEl._flatpickr.setDate(to, false);
+            }
+        }
+    }
+    recalcLineTotalOnly();
+}
+
 function line_item_calculation()
 {
    
@@ -1689,11 +1745,19 @@ function line_item_calculation()
 
         let diffMs = to - from;
         let duration_count = 0;
+        const serviceText = ($('.service option:selected').text() || '').toLowerCase();
+        const isWithDriver = serviceText.includes('with driver') && !serviceText.includes('without driver');
 
         if(rateType == 'hour'){
             duration_count = Math.ceil(diffMs / (1000*60*60)); // hours
         } else if(rateType == 'day'){
-            duration_count = Math.ceil(diffMs / (1000*60*60*24)); // days
+            if (isWithDriver) {
+                const fromDay = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+                const toDay   = new Date(to.getFullYear(), to.getMonth(), to.getDate());
+                duration_count = Math.round((toDay - fromDay) / (1000 * 60 * 60 * 24)) + 1;
+            } else {
+                duration_count = Math.ceil(diffMs / (1000*60*60*24)); // days
+            }
         }
         else if (rateType == 'week') {
         duration_count = Math.ceil(diffMs / (1000 * 60 * 60 * 24 * 7)); // weeks
@@ -1713,6 +1777,7 @@ function line_item_calculation()
         let total = (price * qty * duration_count) * (1 + vat/100);
         
         $('#lineTotal').text(total.toFixed(DecimalPositions));
+        recalcLineTotalOnly();
 
     }
 }
@@ -1762,12 +1827,40 @@ function syncBookingDetailsToSelectedVehicles() {
     }
 }
 
+window.resLastDurationSource = 'dates';
 $('.service, .rate_type, .from_datetime, .to_datetime, .price, .vat, .duration, #booking_notes')
 .on('input change', function () {
-    line_item_calculation();
+    const $el = $(this);
+    if ($el.hasClass('rate_type')) {
+        $('.from_datetime').val('');
+        $('.to_datetime').val('');
+        $('.duration').val('0');
+        window.resLastDurationSource = 'dates';
+        recalcLineTotalOnly();
+        syncBookingDetailsToSelectedVehicles();
+        if (typeof recalculate === 'function') recalculate();
+        return;
+    }
+    if ($el.hasClass('duration')) {
+        window.resLastDurationSource = 'duration';
+        updateToDateFromDuration();
+    } else if ($el.hasClass('to_datetime')) {
+        window.resLastDurationSource = 'dates';
+        line_item_calculation();
+    } else if ($el.hasClass('price') || $el.hasClass('vat') || $el.is('#booking_notes')) {
+        recalcLineTotalOnly();
+    } else {
+        const toVal = $.trim($('.to_datetime').val() || '');
+        const durVal = parseFloat($('.duration').val()) || 0;
+        if ((window.resLastDurationSource === 'duration' || toVal === '') && durVal > 0) {
+            updateToDateFromDuration();
+        } else {
+            line_item_calculation();
+        }
+    }
     syncBookingDetailsToSelectedVehicles();
 
-    if ($(this).hasClass('from_datetime') || $(this).hasClass('to_datetime')) {
+    if ($el.hasClass('from_datetime') || $el.hasClass('to_datetime') || $el.hasClass('duration') || $el.hasClass('service')) {
         let modelId = $('#ModelRef').val() || 'All';
         let fromDate = $.trim($('.from_datetime').val());
         let toDate   = $.trim($('.to_datetime').val());
@@ -1780,8 +1873,9 @@ $('.service, .rate_type, .from_datetime, .to_datetime, .price, .vat, .duration, 
 });
 
 $(document).on('input change', '.watch-field', function () {
-    recalculate();
-    line_item_calculation();
+    if (!$(this).hasClass('rate_type')) {
+        recalculate();
+    }
     syncBookingDetailsToSelectedVehicles();
 });
 
@@ -1889,7 +1983,7 @@ function recalculate()
             
             // Populate unit price and run calculation
             $('.price').val(unit_amt);
-            line_item_calculation();
+            recalcLineTotalOnly();
             syncBookingDetailsToSelectedVehicles();
         },
         error: function () {

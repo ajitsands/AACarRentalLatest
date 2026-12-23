@@ -249,18 +249,42 @@ $isSingleCompany = isset($companies) && count($companies) === 1;
                                 <option value="Cheque">CHEQUE</option>
                             </select>
                         </div>
-                        <div class="col-6 col-md-3">
-                            <label class="form-label form-label-sm mb-1 fw-semibold" for="cm_amount">Amount <span class="text-danger">*</span></label>
+                        <div class="col-6 col-md-2">
+                            <label class="form-label form-label-sm mb-1 fw-semibold" for="cm_amount">
+                                Amount <span class="text-danger">*</span>
+                                <small id="cm_amount_hint" class="text-primary fw-normal">(Excl. VAT)</small>
+                            </label>
                             <input type="number" step="0.001" min="0" id="cm_amount" class="form-control form-control-sm fw-bold text-end" value="0.000" style="background-color: #e6f2ff; border-color: #60a5fa;">
                         </div>
-                        <div class="col-6 col-md-3">
-                            <label class="form-label form-label-sm mb-1 fw-semibold" for="cm_tax_amount">Tax Amount (Incl./Extra)</label>
+                        <div class="col-6 col-md-2">
+                            <label class="form-label form-label-sm mb-1 fw-semibold" for="cm_vat_mode">VAT Type</label>
+                            <select id="cm_vat_mode" class="form-select form-select-sm bg-white">
+                                <option value="exclusive" selected>10% Exclusive (+VAT)</option>
+                                <option value="inclusive">10% Inclusive (Incl. VAT)</option>
+                                <option value="none">No VAT (0%)</option>
+                                <option value="manual">Manual Tax</option>
+                            </select>
+                        </div>
+                        <div class="col-6 col-md-2">
+                            <label class="form-label form-label-sm mb-1 fw-semibold" for="cm_tax_amount">VAT Amount</label>
                             <input type="number" step="0.001" min="0" id="cm_tax_amount" class="form-control form-control-sm fw-bold text-end" value="0.000" style="background-color: #e6f9ed; border-color: #4ade80;">
                         </div>
-
                         <div class="col-12 col-md-6">
                             <label class="form-label form-label-sm mb-1 fw-semibold" for="cashmemo_notes">Note / Remarks</label>
                             <input type="text" id="cashmemo_notes" name="cashmemo_notes" class="form-control form-control-sm bg-white" placeholder="Receipt remarks...">
+                        </div>
+                        <div class="col-12 col-md-6 d-flex align-items-end">
+                            <div id="cm_vat_summary" class="d-flex flex-wrap align-items-center justify-content-between gap-2 w-100 px-3 py-2 rounded border border-primary bg-white shadow-sm" style="font-size: 13px;">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="text-muted">Net: <strong class="text-dark">0.000</strong></span>
+                                    <span class="text-muted">+</span>
+                                    <span class="text-muted">VAT: <strong class="text-success">0.000</strong></span>
+                                </div>
+                                <div class="d-flex align-items-center gap-2 px-3 py-1 rounded text-white shadow-sm" style="background: linear-gradient(135deg, #1b3d94, #2563eb);">
+                                    <span class="text-uppercase fw-semibold" style="font-size: 11px; letter-spacing: 0.6px; opacity: 0.9;">Grand Total</span>
+                                    <span class="fw-bolder" style="font-size: 17px; line-height: 1.1;">0.000 BHD</span>
+                                </div>
+                            </div>
                         </div>
                         <div class="col-6 col-md-3 cm-cheque-field d-none">
                             <label class="form-label form-label-sm mb-1 fw-semibold" for="cash_memo_cheque_ref_no">Cheque / Ref No.</label>

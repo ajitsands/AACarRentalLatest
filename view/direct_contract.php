@@ -1213,7 +1213,9 @@ function loadVehiclesTable(modelId, vehicleNumber) {
     const activeCarNo = ($('#quickCarSearch').val() || $('#vehicleSearch').val() || '').trim();
     if ((!vehicleNumber || vehicleNumber === '0') && activeCarNo !== '') {
         vehicleNumber = activeCarNo;
-        modelId = '0';
+    }
+    if (!modelId || modelId === 'All') {
+        modelId = $('#ModelRef').val() || '0';
     }
     $('#vehicleContainer').html('<div class="p-3 text-center">Loading...</div>');
 
@@ -1346,12 +1348,11 @@ function handleSearchedCarResponse(response, searchedNo) {
         const vNo = $match.data('veh_no') || searchedNo;
         const vStatus = $match.data('status') || 'Available';
 
-        if (mId && String($('#ModelRef').val()) !== String(mId)) {
-            $('#ModelRef').val(mId);
-            if ($('#vehicleModel').length) {
-                $('#vehicleModel').val(mId).trigger('change.select2');
+        if (mId) {
+            window.dcQuickMatchedModelId = mId;
+            if (typeof recalculate === 'function') {
+                recalculate();
             }
-            getPrice();
         }
         if ($('#quickCarFeedback').length) {
             $('#quickCarFeedback').html(`<span class="text-success fw-semibold"><i class="ri-checkbox-circle-line"></i> ${vNo} — ${mName} (${vStatus})</span>`);
@@ -1410,12 +1411,13 @@ $('#quickCarSearch, #vehicleSearch').on('input', function() {
         return;
     }
     dcVehicleSearchTimer = setTimeout(function() {
+        const modelId = $('#ModelRef').val() || '0';
         const fromDate = $('.from_datetime').val();
         const toDate = $('.to_datetime').val();
         if (fromDate !== '' && toDate !== '') {
-            loadVehiclesTableAvailability('All', fromDate, toDate, vehicleNos);
+            loadVehiclesTableAvailability(modelId === '0' ? 'All' : modelId, fromDate, toDate, vehicleNos);
         } else {
-            loadVehiclesTable('0', vehicleNos);
+            loadVehiclesTable(modelId, vehicleNos);
         }
     }, 350);
 });
@@ -1868,6 +1870,72 @@ function openVehicleModal(images) {
     ).show();
 }
  let DecimalPositions = 3;  
+function formatJSDateToDDMMYYYYHHmm(dt) {
+    if (!(dt instanceof Date) || isNaN(dt.getTime())) return '';
+    const dd = String(dt.getDate()).padStart(2, '0');
+    const mm = String(dt.getMonth() + 1).padStart(2, '0');
+    const yyyy = dt.getFullYear();
+    const hh = String(dt.getHours()).padStart(2, '0');
+    const min = String(dt.getMinutes()).padStart(2, '0');
+    return `${dd}-${mm}-${yyyy} ${hh}:${min}`;
+}
+
+function recalcLineTotalOnly() {
+    const dur = parseFloat($('.duration').val()) || 0;
+    const price = parseFloat($('.price').val()) || 0;
+    const vat = parseFloat($('.vat').val()) || 0;
+    const total = (price * 1 * dur) * (1 + vat / 100);
+    const totalStr = total.toFixed(DecimalPositions);
+    $('#lineTotal').text(totalStr);
+    $('#lineTotalSummary').text(totalStr);
+
+    const rateLabel = $.trim($('.rate_type option:selected').text() || '');
+    const serviceText = $.trim($('.service option:selected').text() || '');
+    const isWithDriver = serviceText.toLowerCase().includes('with driver') && !serviceText.toLowerCase().includes('without driver');
+    const ruleText = isWithDriver ? 'Inclusive Days (With Driver)' : 'Standard Days (Without Driver)';
+    if ($('#dc_duration_rule_flag').length && $('.service').val() && $('.service').val() !== '0') {
+        $('#dc_duration_rule_flag').text(ruleText);
+    }
+    if ($('#dc_summary_flag').length) {
+        const parts = [];
+        if (dur > 0) parts.push(`${dur} ${rateLabel !== 'Select' ? rateLabel : ''}`.trim());
+        if ($('.service').val() && $('.service').val() !== '0') parts.push(isWithDriver ? 'With Driver (Incl.)' : 'Without Driver');
+        $('#dc_summary_flag').text(parts.length ? parts.join(' · ') : '-');
+    }
+}
+
+function updateToDateFromDuration() {
+    const from = parseDDMMYYYYtoJSDate($('.from_datetime').val());
+    const dur = parseFloat($('.duration').val()) || 0;
+    const rateType = $('.rate_type').val();
+    const serviceText = ($('.service option:selected').text() || '').toLowerCase();
+    const isWithDriver = serviceText.includes('with driver') && !serviceText.includes('without driver');
+
+    if (from && !isNaN(from.getTime()) && dur > 0 && rateType && rateType !== '0') {
+        const to = new Date(from.getTime());
+        if (rateType === 'hour') {
+            to.setHours(to.getHours() + Math.ceil(dur));
+        } else if (rateType === 'day') {
+            const addDays = isWithDriver ? Math.max(0, Math.round(dur) - 1) : Math.round(dur);
+            to.setDate(to.getDate() + addDays);
+        } else if (rateType === 'week') {
+            to.setDate(to.getDate() + Math.round(dur * 7));
+        } else if (rateType === 'month') {
+            to.setDate(to.getDate() + Math.round(dur * 30));
+        }
+
+        const formattedTo = formatJSDateToDDMMYYYYHHmm(to);
+        if (formattedTo) {
+            $('.to_datetime').val(formattedTo);
+            const toEl = document.querySelector('.to_datetime');
+            if (toEl && toEl._flatpickr) {
+                toEl._flatpickr.setDate(to, false);
+            }
+        }
+    }
+    recalcLineTotalOnly();
+}
+
 function line_item_calculation()
 {
    
@@ -1879,11 +1947,19 @@ function line_item_calculation()
 
         let diffMs = to - from;
         let duration_count = 0;
+        const serviceText = ($('.service option:selected').text() || '').toLowerCase();
+        const isWithDriver = serviceText.includes('with driver') && !serviceText.includes('without driver');
 
         if(rateType == 'hour'){
             duration_count = Math.ceil(diffMs / (1000*60*60)); // hours
         } else if(rateType == 'day'){
-            duration_count = Math.ceil(diffMs / (1000*60*60*24)); // days
+            if (isWithDriver) {
+                const fromDay = new Date(from.getFullYear(), from.getMonth(), from.getDate());
+                const toDay   = new Date(to.getFullYear(), to.getMonth(), to.getDate());
+                duration_count = Math.round((toDay - fromDay) / (1000 * 60 * 60 * 24)) + 1;
+            } else {
+                duration_count = Math.ceil(diffMs / (1000*60*60*24)); // days
+            }
         }
         else if (rateType == 'week') {
         duration_count = Math.ceil(diffMs / (1000 * 60 * 60 * 24 * 7)); // weeks
@@ -1902,7 +1978,10 @@ function line_item_calculation()
 
         let total = (price * qty * duration_count) * (1 + vat/100);
         
-        $('#lineTotal').text(total.toFixed(DecimalPositions));
+        const totalStr = total.toFixed(DecimalPositions);
+        $('#lineTotal').text(totalStr);
+        $('#lineTotalSummary').text(totalStr);
+        recalcLineTotalOnly();
 
     }
 }
@@ -1941,16 +2020,46 @@ $('.service').on('change', function () {
     // optional: trigger recalculation
     $('.vat').trigger('input');
 });
+window.dcLastDurationSource = 'dates';
 $('.service, .rate_type, .from_datetime, .to_datetime, .price, .vat, .duration')
 .on('input change', function () {
+    const $el = $(this);
+    if ($el.hasClass('rate_type')) {
+        $('.from_datetime').val('');
+        $('.to_datetime').val('');
+        $('.duration').val('0');
+        window.dcLastDurationSource = 'dates';
+        recalcLineTotalOnly();
+        if (typeof recalculate === 'function') {
+            recalculate();
+        }
+        return;
+    }
+    if ($el.hasClass('duration')) {
+        window.dcLastDurationSource = 'duration';
+        updateToDateFromDuration();
+    } else if ($el.hasClass('to_datetime')) {
+        window.dcLastDurationSource = 'dates';
+        line_item_calculation();
+    } else if ($el.hasClass('price') || $el.hasClass('vat')) {
+        recalcLineTotalOnly();
+    } else {
+        const toVal = $.trim($('.to_datetime').val() || '');
+        const durVal = parseFloat($('.duration').val()) || 0;
+        if ((window.dcLastDurationSource === 'duration' || toVal === '') && durVal > 0) {
+            updateToDateFromDuration();
+        } else {
+            line_item_calculation();
+        }
+    }
+
     let modelId = $('#ModelRef').val() || 'All';
     let fromDate = $('.from_datetime').val();
     let toDate   = $('.to_datetime').val();
     
-    if (fromDate !== '' && toDate !== '') {
+    if (!$el.hasClass('price') && !$el.hasClass('vat') && fromDate !== '' && toDate !== '') {
         loadVehiclesTableAvailability(modelId, fromDate, toDate);
     }
-    line_item_calculation();
 });
 
 $(document).on('input change', '.watch-field', function () {
@@ -2045,9 +2154,11 @@ function recalculate()
     let service = $('.service').val();
     let service_text = $('.service option:selected').text();
     let rateType = $('.rate_type').val();
-    let modelId = $('#ModelRef').val();
+    let modelId = ($('#ModelRef').val() && $('#ModelRef').val() !== 'All' && $('#ModelRef').val() !== '0')
+        ? $('#ModelRef').val()
+        : (window.dcQuickMatchedModelId || '');
     
-    if( modelId && modelId !== 'All' && service && service!='0' && rateType && rateType!='0')
+    if( modelId && modelId !== 'All' && modelId !== '0' && service && service!='0' && rateType && rateType!='0')
     {
          $.ajax({
         url: '/VehicleStatusController',
@@ -2064,7 +2175,7 @@ function recalculate()
             
             // Populate unit price and run calculation
             $('.price').val(unit_amt);
-            line_item_calculation();
+            recalcLineTotalOnly();
         },
         error: function () {
             alert('Server error occurred');
@@ -2244,15 +2355,16 @@ $(document).on('click', '#proceedSelectedVehicles', function () {
            
         }
        
+        let modelId = $('#ModelRef').val() || '0';
         let fromDate = $('.from_datetime').val();
         let toDate   = $('.to_datetime').val();
         
         if (fromDate !== '' && toDate !== '') {
-            loadVehiclesTableAvailability('All', fromDate, toDate, vehicleNos);
+            loadVehiclesTableAvailability(modelId === '0' ? 'All' : modelId, fromDate, toDate, vehicleNos);
         }
         else
         {
-             loadVehiclesTable('0', vehicleNos);
+             loadVehiclesTable(modelId, vehicleNos);
         }
        
        
@@ -2344,7 +2456,9 @@ function loadVehiclesTableAvailability(modelId, fromDate, toDate,VehicleNo = nul
     const activeCarNo = ($('#quickCarSearch').val() || $('#vehicleSearch').val() || '').trim();
     if ((!VehicleNo || VehicleNo === 'NA' || VehicleNo === '0') && activeCarNo !== '') {
         VehicleNo = activeCarNo;
-        modelId = 'All';
+    }
+    if (!modelId || modelId === '0') {
+        modelId = $('#ModelRef').val() || 'All';
     }
     $('#vehicleContainer').html('<div class="p-3 text-center">Loading...</div>');
 

@@ -78,6 +78,9 @@ function buildDirectContractWizard(bookingDetails, vehicles) {
     dcSelectedVehicles = vehicles;
     dcCanvases = {}; // Reset canvases
     dcUploadedImages = {}; // Reset uploaded images
+    if (!bookingDetails.isDraftRestore) {
+        $('#dc_draft_contract_id').val('');
+    }
 
     const isSinglePage = (bookingDetails.singlePage !== false);
     $('#dcWizard').toggleClass('dc-single-page', isSinglePage);
@@ -560,6 +563,9 @@ function buildDirectContractWizard(bookingDetails, vehicles) {
 }
 
 function loadDcDefaultTerms() {
+    if ($('#dc_draft_contract_id').val() && $('#dc_terms_custom').is(':checked')) {
+        return;
+    }
     $('#dc_selected_term_title_label').html('<div class="spinner-border spinner-border-sm text-secondary" role="status"></div> Loading...');
     $.ajax({
         url: "/VehicleContractGeneration",
@@ -1084,9 +1090,16 @@ function gatherDirectContractData() {
     const bd = (ctx && ctx.bookingDetails) ? ctx.bookingDetails : null;
     let payload = {
         action: 'GenerateDirectContracts',
+        draft_contract_id: $('#dc_draft_contract_id').val() || '',
         customer_code: (ctx && ctx.customerCode !== undefined) ? ctx.customerCode : $('#customer_code').val(),
         customer_name: (ctx && ctx.customerName !== undefined) ? ctx.customerName : $('#customerName').val(),
         company_id: (ctx && ctx.companyId !== undefined) ? ctx.companyId : $('#reservationCompanySelect').val(),
+        deposit_info: {
+            dep_type: $('#dc_dep_type').val() || 'SECURITY DEPOSIT',
+            dep_payment_mode: $('#dc_dep_payment_mode').val() || 'Cash',
+            dep_amount: $('#dc_dep_amount').val() || '0.000',
+            dep_note: $('#dc_dep_note').val() || ''
+        },
         booking_details: bd ? {
             fromDate: bd.fromDate || '',
             toDate: bd.toDate || '',
@@ -1172,11 +1185,46 @@ function gatherDirectContractData() {
     return payload;
 }
 
-function submitDirectContracts(isRentout) {
+$(document).on('change', '#dc_dep_payment_mode', function() {
+    if ($(this).val() === 'Cheque') {
+        $('.dc-dep-cheque-field').removeClass('d-none');
+    } else {
+        $('.dc-dep-cheque-field').addClass('d-none');
+    }
+});
+
+$(document).on('focus', '#dc_dep_amount', function() {
+    const val = parseFloat($(this).val());
+    if (!val) {
+        $(this).val('');
+    } else {
+        this.select();
+    }
+});
+
+$(document).on('blur', '#dc_dep_amount', function() {
+    const raw = $.trim($(this).val());
+    if (raw === '' || isNaN(parseFloat(raw))) {
+        $(this).val('0.000');
+    } else {
+        $(this).val(parseFloat(raw).toFixed(3));
+    }
+});
+
+function submitDirectContracts(isRentout, isDraft) {
     const payload = gatherDirectContractData();
     payload.is_rentout = isRentout ? 1 : 0;
+    payload.is_draft = isDraft ? 1 : 0;
+
+    const depAmt = parseFloat($('#dc_dep_amount').val()) || 0;
+    const depType = $('#dc_dep_type').val() || 'SECURITY DEPOSIT';
+    const depPayMode = $('#dc_dep_payment_mode').val() || 'Cash';
+    const depNote = $.trim($('#dc_dep_note').val() || '');
+    const depChequeNo = $.trim($('#dc_dep_cheque_no').val() || '');
+    const depChequeDate = $('#dc_dep_cheque_date').val() || '';
+    const depChequeBank = $.trim($('#dc_dep_cheque_bank').val() || '');
     
-    let btn = isRentout ? $('#btn_save_rentout_dc_contract') : $('#btn_save_dc_contract');
+    let btn = isDraft ? $('#btn_save_draft_dc_contract') : (isRentout ? $('#btn_save_rentout_dc_contract') : $('#btn_save_dc_contract'));
     let laddaBtn = Ladda.create(btn[0]);
     laddaBtn.start();
     
@@ -1186,10 +1234,21 @@ function submitDirectContracts(isRentout) {
         contentType: 'application/json',
         data: JSON.stringify(payload),
         success: function(res) {
-            laddaBtn.stop();
             if (res.status) {
-                $('#directContractWizardModal').modal('hide');
-                setupDropdown('dropdownContent', 'success', svgSuccess + ' Contracts Generated Successfully!', 'click');
+                if (isDraft || res.is_draft == 1) {
+                    laddaBtn.stop();
+                    $('#directContractWizardModal').modal('hide');
+                    $('#dc_draft_contract_id').val('');
+                    if (typeof loadDcDraftsCount === 'function') loadDcDraftsCount();
+                    if (typeof loadDraftContractsTable === 'function') loadDraftContractsTable();
+                    if (typeof setupDropdown === 'function') {
+                        setupDropdown('dropdownContent', 'success', svgSuccess + ' Contract saved as Draft! You can resume it anytime from Draft Contracts.', 'click');
+                    }
+                    if (typeof Swal !== 'undefined') {
+                        Swal.fire('Saved as Draft', 'Contract checklist & details saved as draft. Open "Draft Contracts" anytime to complete and generate.', 'success');
+                    }
+                    return;
+                }
                 const firstContract = (Array.isArray(res.contracts) && res.contracts.length > 0) ? res.contracts[0] : null;
                 const cId = (firstContract && firstContract.contract_id) ? firstContract.contract_id : ((Array.isArray(res.contract_ids) && res.contract_ids[0]) ? res.contract_ids[0] : '');
                 const agrNo = (firstContract && firstContract.agreement_no) ? firstContract.agreement_no : '';
@@ -1206,64 +1265,610 @@ function submitDirectContracts(isRentout) {
                         });
                 };
 
-                // Open the generated contract directly for printing
-                if (agrNo) {
-                    openPrintAgreement(agrNo);
-                }
+                const finishFlow = (depositRecNo) => {
+                    laddaBtn.stop();
+                    $('#directContractWizardModal').modal('hide');
+                    if (typeof loadDraftContractsTable === 'function') loadDraftContractsTable();
+                    if (typeof setupDropdown === 'function') {
+                        setupDropdown('dropdownContent', 'success', svgSuccess + ' Contracts Generated Successfully!', 'click');
+                    }
 
-                if (cId && window.ReturnReceiptModal) {
-                    const recOpts = {
+                    // Open the generated contract directly for printing (after deposit is saved so print reflects Deposit)
+                    if (agrNo) {
+                        openPrintAgreement(agrNo);
+                    }
+
+                    const depMsg = depositRecNo
+                        ? ` Deposit Receipt ${depositRecNo} (BHD ${depAmt.toFixed(3)}) recorded in ledger.`
+                        : '';
+
+                    if (cId && window.ReturnReceiptModal) {
+                        const recOpts = {
+                            contract_id: cId,
+                            agreement_no: agrNo,
+                            customer_code: custCode,
+                            default_payment_type: 'ADVANCE / DEPOSIT',
+                            onClose: function () { location.reload(); }
+                        };
+                        if (typeof Swal !== 'undefined') {
+                            Swal.fire({
+                                title: 'Contract Generated Successfully!',
+                                text: 'Contract ' + (agrNo || '') + ' is ready for printing.' + depMsg + ' Do you want to collect a Payment?',
+                                icon: 'success',
+                                showDenyButton: !!agrNo,
+                                showCancelButton: true,
+                                confirmButtonText: 'Yes, Collect Payment / Deposit',
+                                denyButtonText: '<i class="ri-printer-line me-1"></i> Print Contract',
+                                cancelButtonText: 'Close',
+                                confirmButtonColor: '#1b3d94',
+                                denyButtonColor: '#198754'
+                            }).then(function (result) {
+                                if (result.isConfirmed) {
+                                    window.ReturnReceiptModal.open(recOpts);
+                                } else if (result.isDenied) {
+                                    openPrintAgreement(agrNo);
+                                    setTimeout(() => location.reload(), 600);
+                                } else {
+                                    location.reload();
+                                }
+                            });
+                        } else if (confirm('Contract generated!' + depMsg + ' Do you want to collect a Payment now?')) {
+                            window.ReturnReceiptModal.open(recOpts);
+                        } else {
+                            location.reload();
+                        }
+                    } else {
+                        setTimeout(() => location.reload(), 1200);
+                    }
+                };
+
+                if (depAmt > 0 && cId && agrNo) {
+                    const firstVeh = (typeof dcSelectedVehicles !== 'undefined' && dcSelectedVehicles.length > 0) ? dcSelectedVehicles[0] : {};
+                    const noteParts = [depType];
+                    if (depNote) noteParts.push(depNote);
+                    if (depPayMode === 'Cheque' && depChequeBank) noteParts.push('Bank: ' + depChequeBank);
+
+                    const depPayload = {
+                        company_id: payload.company_id || 1,
+                        cashmemo_id: '',
+                        cashmemo_number: '',
+                        original_draft: 'No',
+                        action_type: 'new',
+                        save_type: 'confirm',
+                        customer_name: payload.customer_name || $('#dc_c_name').text() || '',
+                        customer_code: custCode,
+                        customer_phone: $('#dc_c_mobile').text() || '',
+                        customer_email: $('#dc_c_email').text() || '',
+                        customer_cpr_cr: $('#dc_c_cpr').text() || '',
+                        customer_address: $('#dc_c_address').text() || '',
+                        cashmemo_date: new Date().toISOString().slice(0, 10),
+                        cashmemo_notes: noteParts.join(' - '),
+                        cashmemo_payment_type: depPayMode,
+                        cashmemo_cheque_date: depChequeDate,
+                        cashmemo_cheque_ref_no: depChequeNo,
                         contract_id: cId,
                         agreement_no: agrNo,
-                        customer_code: custCode,
-                        default_payment_type: 'ADVANCE / DEPOSIT',
-                        onClose: function () { location.reload(); }
+                        vehicle_id: firstVeh.model_id || '',
+                        booking_ids: payload.booking_id || 0,
+                        vehicle_model_id: firstVeh.id || '',
+                        model_name: firstVeh.model_name || '',
+                        vehicleno: firstVeh.vehicle_number || '',
+                        vehiclecolor: firstVeh.vehicle_color || '',
+                        items: [{
+                            item_name: depType + ' (' + agrNo + ')',
+                            qty: 1,
+                            price: depAmt.toFixed(3),
+                            vat: 0,
+                            total: depAmt.toFixed(3)
+                        }],
+                        subtotal: depAmt,
+                        vat_total: 0,
+                        grand_total: depAmt,
+                        total_discount: 0,
+                        total_discount_amount: 0,
+                        after_discount_amount: depAmt,
+                        allItemSubtotal: depAmt,
+                        is_deposit: 1,
+                        action: 'SaveCashMemo'
                     };
-                    if (typeof Swal !== 'undefined') {
-                        Swal.fire({
-                            title: 'Contract Generated Successfully!',
-                            text: 'Contract ' + (agrNo || '') + ' is ready for printing. Do you want to collect a Deposit or Payment?',
-                            icon: 'success',
-                            showDenyButton: !!agrNo,
-                            showCancelButton: true,
-                            confirmButtonText: 'Yes, Collect Payment / Deposit',
-                            denyButtonText: '<i class="ri-printer-line me-1"></i> Print Contract',
-                            cancelButtonText: 'Close',
-                            confirmButtonColor: '#1b3d94',
-                            denyButtonColor: '#198754'
-                        }).then(function (result) {
-                            if (result.isConfirmed) {
-                                window.ReturnReceiptModal.open(recOpts);
-                            } else if (result.isDenied) {
-                                openPrintAgreement(agrNo);
-                                setTimeout(() => location.reload(), 600);
-                            } else {
-                                location.reload();
-                            }
+
+                    $.post('/CashMemoController', depPayload)
+                        .done(function(depRes) {
+                            let recNo = '';
+                            try {
+                                const dr = (typeof depRes === 'string') ? JSON.parse(depRes) : depRes;
+                                if (dr && String(dr.status).toLowerCase() === 'success') {
+                                    recNo = dr.message || '';
+                                }
+                            } catch (e) {}
+                            finishFlow(recNo);
+                        })
+                        .fail(function() {
+                            finishFlow('');
                         });
-                    } else if (confirm('Contract generated! Do you want to collect a Deposit or Payment now?')) {
-                        window.ReturnReceiptModal.open(recOpts);
-                    } else {
-                        location.reload();
-                    }
                 } else {
-                    setTimeout(() => location.reload(), 1200);
+                    finishFlow('');
                 }
             } else {
-                setupDropdown('dropdownContent', 'error', svgError + (res.message || 'Error saving contracts'), 'click');
+                laddaBtn.stop();
+                if (typeof setupDropdown === 'function') {
+                    setupDropdown('dropdownContent', 'error', svgError + (res.message || 'Error saving contracts'), 'click');
+                } else if (typeof Swal !== 'undefined') {
+                    Swal.fire('Error', res.message || 'Error saving contracts', 'error');
+                } else {
+                    alert(res.message || 'Error saving contracts');
+                }
             }
         },
         error: function(err) {
             laddaBtn.stop();
-            setupDropdown('dropdownContent', 'error', svgError + ' Server error during generation', 'click');
+            if (typeof setupDropdown === 'function') {
+                setupDropdown('dropdownContent', 'error', svgError + ' Server error during generation', 'click');
+            } else if (typeof Swal !== 'undefined') {
+                Swal.fire('Error', 'Server error during generation', 'error');
+            } else {
+                alert('Server error during generation');
+            }
             console.error(err);
         }
     });
 }
 
-$(document).on('click', '#btn_save_dc_contract', function() {
-    submitDirectContracts(false);
+$(document).on('click', '#btn_save_draft_dc_contract', function() {
+    submitDirectContracts(false, true);
 });
+
+$(document).on('click', '#btn_save_dc_contract', function() {
+    submitDirectContracts(false, false);
+});
+
+function loadDcDraftsCount() {
+    if (!$('#dcDraftCountBadge').length) return;
+    $.ajax({
+        url: '/VehicleContractGeneration',
+        type: 'POST',
+        contentType: 'application/json',
+        data: JSON.stringify({
+            action: 'ListDirectContractDrafts',
+            company_id: $('#reservationCompanySelect').val() || 'all'
+        }),
+        success: function(res) {
+            const rows = (res && res.status && Array.isArray(res.data)) ? res.data : [];
+            $('#dcDraftCountBadge').text(rows.length);
+        }
+    });
+}
+
+function drawSavedSigOnCanvas(canvasId, imgPath) {
+    if (!imgPath) return;
+    const canvas = document.getElementById(canvasId);
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const img = new Image();
+    img.onload = function() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    };
+    img.src = (imgPath.startsWith('/') || imgPath.startsWith('http') || imgPath.startsWith('data:')) ? imgPath : ('/' + imgPath);
+}
+
+function fmtDcDraftDateTime(sqlDt) {
+    if (!sqlDt) return '';
+    const parts = String(sqlDt).trim().split(' ');
+    const d = parts[0].split('-');
+    if (d.length !== 3) return sqlDt;
+    const t = (parts[1] || '00:00').substring(0, 5);
+    return `${d[2]}-${d[1]}-${d[0]} ${t}`;
+}
+
+function drawSavedSigOnCanvas(canvasId, imgPath) {
+    if (!imgPath) return;
+    const canvas = document.getElementById(canvasId);
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const img = new Image();
+    img.onload = function() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    };
+    img.src = (imgPath.startsWith('/') || imgPath.startsWith('http') || imgPath.startsWith('data:')) ? imgPath : ('/' + imgPath);
+}
+
+function fmtDcDraftDateTime(sqlDt) {
+    if (!sqlDt) return '';
+    const parts = String(sqlDt).trim().split(' ');
+    const d = parts[0].split('-');
+    if (d.length !== 3) return sqlDt;
+    const t = (parts[1] || '00:00').substring(0, 5);
+    return `${d[2]}-${d[1]}-${d[0]} ${t}`;
+}
+
+function fmtDcDraftDisplayDate(sqlDt, includeTime) {
+    if (!sqlDt) return '-';
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    const parts = String(sqlDt).trim().split(' ');
+    const d = parts[0].split('-');
+    if (d.length !== 3) return sqlDt;
+    const mIdx = parseInt(d[1], 10) - 1;
+    const mStr = (mIdx >= 0 && mIdx < 12) ? months[mIdx] : d[1];
+    const datePart = `${d[2]}-${mStr}-${d[0]}`;
+    if (!includeTime) return datePart;
+    const t = (parts[1] || '00:00').substring(0, 5);
+    return `${datePart} ${t}`;
+}
+
+function renderDcDraftsTable() {
+    $('#dcDraftsTableBody').html('<tr><td colspan="7" class="text-center text-muted py-3">Loading drafts...</td></tr>');
+    $.ajax({
+        url: '/VehicleContractGeneration',
+        type: 'POST',
+        contentType: 'application/json',
+        data: JSON.stringify({
+            action: 'ListDirectContractDrafts',
+            company_id: $('#reservationCompanySelect').val() || 'all'
+        }),
+        success: function(res) {
+            const rows = (res && res.status && Array.isArray(res.data)) ? res.data : [];
+            $('#dcDraftCountBadge').text(rows.length);
+            if (!rows.length) {
+                $('#dcDraftsTableBody').html('<tr><td colspan="7" class="text-center text-muted py-3">No draft contracts found.</td></tr>');
+                return;
+            }
+            const html = rows.map((r, idx) => {
+                let cd = {};
+                let vd = {};
+                try { cd = JSON.parse(r.contract_details_json || '{}') || {}; } catch (e) {}
+                try { vd = JSON.parse(r.vechile_details || '{}') || {}; } catch (e) {}
+                const draftNo = r.agreement_no || ('DRAFT-' + r.ids);
+                const draftDate = fmtDcDraftDisplayDate(r.agreement_date, false);
+                const vehNo = r.vehicle_no || vd.veh_no || '-';
+                const modelName = vd.model_name || '';
+                const rateInfo = (cd.duration && cd.rate_type) ? `${cd.duration} ${cd.rate_type}` : '';
+                const fromDisp = fmtDcDraftDisplayDate(r.service_start_date_time, true);
+                const toDisp = fmtDcDraftDisplayDate(r.service_end_date_time, true);
+                const tot = parseFloat(cd.total_amt || 0).toFixed(3);
+                const depAmt = cd.deposit_info ? (parseFloat(cd.deposit_info.dep_amount || 0) || 0) : 0;
+
+                return `
+                    <tr>
+                        <td class="text-muted fw-semibold">${idx + 1}</td>
+                        <td>
+                            <div class="fw-bold text-warning-emphasis">${draftNo}</div>
+                            <div class="d-flex flex-wrap gap-1 mt-1">
+                                <span class="badge bg-label-secondary" style="font-size:10px;">${r.company_name || '-'}</span>
+                                <span class="badge bg-label-warning" style="font-size:10px;">Draft</span>
+                                <small class="text-muted ms-1">${draftDate}</small>
+                            </div>
+                        </td>
+                        <td>
+                            <div class="fw-semibold text-dark">${r.customer_name || '-'}</div>
+                            ${r.customer_code ? `<span class="badge bg-label-secondary mt-1" style="font-size:10px;">${r.customer_code}</span>` : ''}
+                        </td>
+                        <td>
+                            <div><strong>${vehNo}</strong>${modelName ? ` <span class="text-muted">${modelName}</span>` : ''}</div>
+                            <div class="d-flex flex-wrap gap-1 mt-1">
+                                ${rateInfo ? `<span class="badge bg-label-info" style="font-size:10px;">${rateInfo}</span>` : ''}
+                                ${cd.service_name ? `<span class="badge bg-label-primary" style="font-size:10px;">${cd.service_name}</span>` : ''}
+                            </div>
+                        </td>
+                        <td class="text-nowrap" style="font-size:12px;">
+                            <div><span class="text-muted">From:</span> <strong>${fromDisp}</strong></div>
+                            <div><span class="text-muted">To:</span> <strong>${toDisp}</strong></div>
+                        </td>
+                        <td class="text-end text-nowrap">
+                            <div class="fw-bold text-dark">${tot} BHD</div>
+                            ${depAmt > 0 ? `<small class="text-success fw-semibold">Dep: ${depAmt.toFixed(3)}</small>` : ''}
+                        </td>
+                        <td class="text-center text-nowrap">
+                            <button type="button" class="btn btn-sm btn-primary btn-open-dc-draft" data-id="${r.ids}" title="Open &amp; Resume Draft">
+                                <i class="ri-folder-open-line me-1"></i> Open
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-danger btn-delete-dc-draft" data-id="${r.ids}" title="Delete Draft">
+                                <i class="ri-delete-bin-line"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+            $('#dcDraftsTableBody').html(html);
+        },
+        error: function() {
+            $('#dcDraftsTableBody').html('<tr><td colspan="7" class="text-center text-danger py-3">Failed to load drafts.</td></tr>');
+        }
+    });
+}
+
+$(document).on('click', '#btnDirectContractDrafts', function() {
+    renderDcDraftsTable();
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('dcDraftsModal')).show();
+});
+
+$(document).on('click', '.btn-delete-dc-draft', function() {
+    const id = $(this).data('id');
+    if (!id) return;
+    const doDelete = () => {
+        $.ajax({
+            url: '/VehicleContractGeneration',
+            type: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({ action: 'DeleteDirectContractDraft', draft_id: id }),
+            success: function(res) {
+                if (res && res.status) {
+                    renderDcDraftsTable();
+                    if (typeof loadDraftContractsTable === 'function') loadDraftContractsTable();
+                    if (typeof Swal !== 'undefined') {
+                        Swal.fire({ icon: 'success', title: 'Deleted', text: 'Draft contract deleted.', timer: 1400, showConfirmButton: false });
+                    }
+                } else if (typeof Swal !== 'undefined') {
+                    Swal.fire('Error', (res && res.message) || 'Failed to delete draft.', 'error');
+                }
+            }
+        });
+    };
+    if (typeof Swal !== 'undefined') {
+        Swal.fire({
+            title: 'Delete Draft Contract?',
+            text: 'This draft will be permanently removed.',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Yes, Delete',
+            cancelButtonText: 'Cancel',
+            confirmButtonColor: '#dc3545'
+        }).then(function(result) {
+            if (result.isConfirmed) doDelete();
+        });
+    }
+});
+
+$(document).on('click', '.btn-open-dc-draft', function() {
+    const draftId = $(this).data('id');
+    if (!draftId) return;
+    const $btn = $(this);
+    $btn.prop('disabled', true);
+    $.ajax({
+        url: '/VehicleContractGeneration',
+        type: 'POST',
+        contentType: 'application/json',
+        data: JSON.stringify({ action: 'GetDirectContractDraft', draft_id: draftId }),
+        success: function(res) {
+            $btn.prop('disabled', false);
+            if (!res || !res.status || !res.data) {
+                if (typeof Swal !== 'undefined') Swal.fire('Error', (res && res.message) || 'Could not load draft.', 'error');
+                return;
+            }
+            const r = res.data;
+            let cd = {}, vd = {}, acc = {}, drv = {}, cust = {}, imgs = [];
+            try { cd = JSON.parse(r.contract_details_json || '{}') || {}; } catch (e) {}
+            try { vd = JSON.parse(r.vechile_details || '{}') || {}; } catch (e) {}
+            try { acc = JSON.parse(r.vehicle_accessories_details || '{}') || {}; } catch (e) {}
+            try { drv = JSON.parse(r.driver_details || '{}') || {}; } catch (e) {}
+            try { cust = JSON.parse(r.customer_details || '{}') || {}; } catch (e) {}
+            try { imgs = JSON.parse(r.vehicle_rentout_images || '[]') || []; } catch (e) {}
+            const cf = r.customer_full || {};
+
+            // 1. Restore top-level DirectContract fields
+            if (r.company_id && $('#reservationCompanySelect').val() != r.company_id) {
+                $('#reservationCompanySelect').val(r.company_id);
+            }
+            $('#customer_code').val(r.customer_code || '');
+            $('#customerName').val(r.customer_name || cf.customer_name || cust.customer_name || '');
+            $('#customerMobile').val(cf.customer_mobile || cust.customer_mobile || '');
+            $('#customerEmail').val(cf.customer_email || cust.customer_email || '');
+            $('#customerAttention').val(cf.customer_attn || cust.customer_attention || '');
+            $('#customerAddress').val(cf.customer_addr || cust.customer_address || '');
+            if ($('#customerCpr').length) $('#customerCpr').val(cf.customer_cpr_cr || cf.cpr_no || '');
+            if ($('#customerTel').length) $('#customerTel').val(cf.customer_tel || cf.customer_telephone || '');
+
+            const fromStr = fmtDcDraftDateTime(r.service_start_date_time || cd.period_from || '');
+            const toStr = fmtDcDraftDateTime(r.service_end_date_time || cd.period_to || '');
+            $('.from_datetime').val(fromStr);
+            $('.to_datetime').val(toStr);
+            if (cd.rate_type_id) $('.rate_type').val(cd.rate_type_id);
+            if (cd.service_id) $('.service').val(cd.service_id);
+            if (cd.duration !== undefined) $('.duration').val(cd.duration);
+            if (cd.unit_price !== undefined) $('.price').val(cd.unit_price);
+            if (cd.min_price !== undefined) $('.minprice').val(cd.min_price);
+            if (cd.vat !== undefined) $('.vat').val(cd.vat);
+            $('#booking_notes').val(cd.booking_notes || '');
+            if (typeof recalcLineTotalOnly === 'function') recalcLineTotalOnly();
+
+            // 2. Build vehicle object & open wizard modal
+            const vehId = r.vehicle_id || vd.vehicle_id;
+            let vehImgs = [];
+            try { vehImgs = JSON.parse(r.image_json || '[]') || []; } catch (e) {}
+            const vehObj = {
+                id: vehId,
+                vehicleNumber: r.vehicle_no || vd.veh_no || '',
+                vehicle_number: r.vehicle_no || vd.veh_no || '',
+                model_id: r.vehicle_model_id || vd.model_id || '',
+                modelName: r.model_names || vd.model_name || '',
+                categoryName: r.category_name || vd.category_name || '',
+                chassisNumber: r.chassis_number || '',
+                vehicleColor: r.vehicle_color || vd.vehicle_color || '',
+                vehicleYear: r.vehicle_year || vd.vehicle_year || '',
+                insuranceExpiry: r.next_insurance_date || '-',
+                passingExpiry: r.next_passing_date || '-',
+                currentStatusName: r.vehicle_status || 'Available',
+                odometer: r.km_out || '0',
+                vehicleImages: vehImgs,
+                booking: {
+                    price: parseFloat(cd.unit_price || 0) || 0,
+                    vat: parseFloat(cd.vat || 0) || 0
+                }
+            };
+
+            const subAmt = (parseFloat(cd.unit_price || 0) || 0) * (parseFloat(cd.duration || 0) || 0);
+            const vatPctNum = parseFloat(cd.vat || 0) || 0;
+            const vatAmtCalc = subAmt * (vatPctNum / 100);
+            const totalCalc = parseFloat(cd.total_amt || (subAmt + vatAmtCalc)) || 0;
+
+            const bookingDetails = {
+                isDraftRestore: true,
+                customerName: r.customer_name || cf.customer_name || cust.customer_name || '',
+                customerCode: r.customer_code || '',
+                customerMeta: {
+                    cpr: cf.customer_cpr_cr || cf.cpr_no || '',
+                    accountName: cf.customer_account || cf.account_type || '',
+                    nationality: cf.customer_nationality || cf.nationality || '',
+                    licenseNo: cf.customer_license_no || cf.license_no || '',
+                    licenseIssue: cf.customer_license_issue_place || cf.license_issue_place || '',
+                    licenseExpiry: cf.customer_license_exp_date || cf.license_expiry_date || '',
+                    mobile: cf.customer_mobile || cust.customer_mobile || '',
+                    telephone: cf.customer_tel || cf.customer_telephone || '',
+                    email: cf.customer_email || cust.customer_email || '',
+                    attention: cf.customer_attn || cust.customer_attention || '',
+                    address: cf.customer_addr || cust.customer_address || ''
+                },
+                fromDate: fromStr,
+                toDate: toStr,
+                rateType: cd.rate_type || 'Daily',
+                rateTypeText: cd.rate_type || 'Daily',
+                service: cd.service_name || r.service_type || 'Rental Without Driver',
+                serviceText: cd.service_name || r.service_type || 'Rental Without Driver',
+                duration: cd.duration || '0',
+                unitPrice: cd.unit_price || '0',
+                minPrice: cd.min_price || '0',
+                vatPerc: cd.vat || '0',
+                vatAmt: vatAmtCalc.toFixed(3),
+                total: totalCalc.toFixed(3),
+                notes: cd.booking_notes || ''
+            };
+
+            window.dcBookingContext = {
+                customerCode: r.customer_code || '',
+                customerName: r.customer_name || cf.customer_name || cust.customer_name || '',
+                companyId: r.company_id || 1,
+                bookingDetails: {
+                    fromDate: fromStr,
+                    toDate: toStr,
+                    rateType: cd.rate_type_id || 'day',
+                    rateTypeText: cd.rate_type || 'Daily',
+                    service: cd.service_id || '1',
+                    serviceText: cd.service_name || r.service_type || 'Rental Without Driver',
+                    duration: cd.duration || '0',
+                    unitPrice: cd.unit_price || '0',
+                    minPrice: cd.min_price || '0',
+                    vatPerc: cd.vat || '0',
+                    notes: cd.booking_notes || ''
+                }
+            };
+
+            $('#dc_draft_contract_id').val(r.ids);
+            $('#dcDraftsModal').modal('hide');
+            if (typeof buildDirectContractWizard === 'function') {
+                buildDirectContractWizard(bookingDetails, [vehObj]);
+                $('#directContractWizardModal').modal('show');
+                setTimeout(function() {
+                    // Populate customer summary display
+                    $('#dc_c_name').text(r.customer_name || cf.customer_name || cust.customer_name || '-');
+                    $('#dc_c_code').text(r.customer_code || '-');
+                    $('#dc_c_cpr').text(cf.customer_cpr_cr || cf.cpr_no || '-');
+                    $('#dc_c_account').text(cf.customer_account || cf.account_type || '-');
+                    $('#dc_c_nationality').text(cf.customer_nationality || cf.nationality || '-');
+                    $('#dc_c_license_no').text(cf.customer_license_no || cf.license_no || '-');
+                    $('#dc_c_license_issue').text(cf.customer_license_issue_place || cf.license_issue_place || '-');
+                    $('#dc_c_license_exp').text(cf.customer_license_exp_date || cf.license_expiry_date || '-');
+                    $('#dc_c_mobile').text(cf.customer_mobile || cust.customer_mobile || '-');
+                    $('#dc_c_telephone').text(cf.customer_tel || cf.customer_telephone || '-');
+                    $('#dc_c_email').text(cf.customer_email || cust.customer_email || '-');
+                    $('#dc_c_attention').text(cf.customer_attn || cust.customer_attention || '');
+                    $('#dc_c_address').text(cf.customer_addr || cust.customer_address || '');
+
+                    // Restore checklist & handover
+                    $(`#chk_tools_${vehId}`).prop('checked', acc.chk_tools === 'Yes');
+                    $(`#chk_spare_${vehId}`).prop('checked', acc.chk_spare === 'Yes' || acc.chk_tyre === 'Yes');
+                    $(`#chk_wcup_${vehId}`).prop('checked', acc.chk_wcup === 'Yes' || acc.chk_w_cup === 'Yes');
+                    $(`#chk_radio_${vehId}`).prop('checked', acc.chk_radio === 'Yes');
+                    $(`#chk_scratches_${vehId}`).prop('checked', acc.chk_scratches === 'Yes');
+                    $(`#chk_seats_${vehId}`).prop('checked', acc.chk_seats === 'Yes' || acc.chk_seats_cleanness === 'Yes');
+                    if (r.agreement_date) $(`#dt_contract_date_${vehId}`).val(r.agreement_date);
+                    const fuelVal = acc.fuel_level || acc.fuel_out || '';
+                    if (fuelVal) $(`#fuel_level_${vehId}`).val(fuelVal);
+                    if (r.km_out || acc.vehicle_km_out) $(`#km_out_${vehId}`).val(r.km_out || acc.vehicle_km_out);
+                    if (acc.date_out || acc.dt_out) $(`#dt_out_${vehId}`).val(acc.date_out || acc.dt_out);
+                    $(`#cust_driver_cpr_${vehId}`).val(acc.cust_driver_cpr || '');
+                    $(`#cust_driver_${vehId}`).val(r.customer_driver_name || acc.cust_driver_name || '');
+                    $(`#cust_driver_contact_no_${vehId}`).val(r.customer_driver_contact_number || acc.cust_driver_contact_no || '');
+                    $(`#cust_driver_phone_${vehId}`).val(acc.cust_driver_phone || '');
+                    if (r.driver_ids && r.driver_ids != 0) {
+                        $(`#driverSelect_${vehId}`).val(r.driver_ids).trigger('change');
+                    }
+
+                    // Restore Car Survey OUT marks
+                    if (window.CarSurveyWidget && Array.isArray(acc.car_survey_out) && acc.car_survey_out.length > 0) {
+                        CarSurveyWidget.init(`dc_survey_out_${vehId}`, acc.car_survey_out);
+                    }
+
+                    // Restore uploaded rentout images
+                    if (Array.isArray(imgs) && imgs.length > 0) {
+                        dcUploadedImages[vehId] = imgs.slice();
+                        const prevHtml = imgs.map((filename, i) => {
+                            const imgSrc = (String(filename).startsWith('uploads/') || String(filename).startsWith('/'))
+                                ? filename
+                                : `/uploads/rentvehicleImages/${filename}`;
+                            const itemId = 'draft_' + Date.now() + '_' + i;
+                            return `
+                                <div class="position-relative dc-preview-item" id="img-${itemId}" data-file="${filename}">
+                                    <img src="${imgSrc}" class="rounded border dc-rentout-img-preview" style="width:80px;height:80px;object-fit:cover;cursor:pointer;">
+                                    <span class="delete-img-vehicle-dc" data-vid="${vehId}" data-id="${itemId}" data-file="${filename}"
+                                        style="position:absolute; top:-5px; right:-5px; background:red; color:white; border-radius:50%; padding:2px 6px; cursor:pointer; font-size:12px;">
+                                        ✕
+                                    </span>
+                                </div>
+                            `;
+                        }).join('');
+                        $(`#preview_${vehId}`).html(prevHtml);
+                    }
+
+                    // Restore deposit info
+                    const dep = cd.deposit_info || {};
+                    if (dep.dep_type) $('#dc_dep_type').val(dep.dep_type);
+                    if (dep.dep_payment_mode) $('#dc_dep_payment_mode').val(dep.dep_payment_mode).trigger('change');
+                    if (dep.dep_amount) $('#dc_dep_amount').val(parseFloat(dep.dep_amount || 0).toFixed(3));
+                    if (dep.dep_note) $('#dc_dep_note').val(dep.dep_note);
+
+                    // Restore terms & signatures names (without opening Terms Configurator modal)
+                    if (r.terms_condition) {
+                        $('#dc_terms_custom').prop('checked', true);
+                        $('#dc_selected_term_type_label').text('Custom / Draft Term');
+                        $('#dc_selected_term_title_label').text('Saved Draft Terms');
+                        $('#dc-full-editor-onbody').html(r.terms_condition);
+                    }
+                    if (r.hirer_name) $('#dc_hirer_name_wizard').val(r.hirer_name);
+                    if (r.delivered_signatory) $('#dc_delivery_name_wizard').val(r.delivered_signatory);
+
+                    // Restore saved signature images onto canvases after initWizardSignatures completes
+                    const restoreDraftSigs = () => {
+                        if (r.hirer_signature) drawSavedSigOnCanvas('dc_hirerCanvas_wizard', r.hirer_signature);
+                        if (r.delivered_signature) drawSavedSigOnCanvas('dc_deliveryCanvas_wizard', r.delivered_signature);
+                    };
+                    setTimeout(restoreDraftSigs, 650);
+                    $('#directContractWizardModal').off('shown.bs.modal.dcDraftSig').on('shown.bs.modal.dcDraftSig', function() {
+                        setTimeout(restoreDraftSigs, 150);
+                    });
+                }, 400);
+            }
+        },
+        error: function() {
+            $btn.prop('disabled', false);
+            if (typeof Swal !== 'undefined') Swal.fire('Error', 'Network error loading draft.', 'error');
+        }
+    });
+});
+
+$(document).ready(function() {
+    loadDcDraftsCount();
+});
+
+function showWizardValidationError(msg) {
+    if (typeof Swal !== 'undefined') {
+        Swal.fire('Required Field', msg, 'warning');
+    } else if (typeof setupDropdown === 'function') {
+        setupDropdown('dropdownContent', 'error', (typeof svgError !== 'undefined' ? svgError : '') + ' ' + msg, 'click');
+    } else {
+        alert(msg);
+    }
+}
 
 $(document).on('click', '#btn_save_rentout_dc_contract', function() {
     let isValid = true;
@@ -1296,7 +1901,7 @@ $(document).on('click', '#btn_save_rentout_dc_contract', function() {
     }
 
     if (!isValid) {
-        setupDropdown('dropdownContent', 'error', svgError + ' ' + errorMessage, 'click');
+        showWizardValidationError(errorMessage);
         return;
     }
 
@@ -1311,12 +1916,12 @@ $(document).on('click', '#btn_save_rentout_dc_contract', function() {
     }
 
     if (isCanvasBlank('dc_hirerCanvas_wizard')) {
-        setupDropdown('dropdownContent', 'error', svgError + ' Hirer signature is required.', 'click');
+        showWizardValidationError('Hirer signature is required.');
         return;
     }
 
     if (isCanvasBlank('dc_deliveryCanvas_wizard')) {
-        setupDropdown('dropdownContent', 'error', svgError + ' Delivered by signature is required.', 'click');
+        showWizardValidationError('Delivered by signature is required.');
         return;
     }
 
