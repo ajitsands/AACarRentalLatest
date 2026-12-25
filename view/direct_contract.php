@@ -1870,6 +1870,26 @@ function openVehicleModal(images) {
     ).show();
 }
  let DecimalPositions = 3;  
+function getBahrainNowDDMMYYYYHHmm() {
+    try {
+        const parts = new Intl.DateTimeFormat('en-GB', {
+            timeZone: 'Asia/Bahrain',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: false
+        }).formatToParts(new Date());
+        const map = {};
+        parts.forEach(p => { map[p.type] = p.value; });
+        const hh = map.hour === '24' ? '00' : map.hour;
+        return `${map.day}-${map.month}-${map.year} ${hh}:${map.minute}`;
+    } catch (e) {
+        return formatJSDateToDDMMYYYYHHmm(new Date());
+    }
+}
+
 function formatJSDateToDDMMYYYYHHmm(dt) {
     if (!(dt instanceof Date) || isNaN(dt.getTime())) return '';
     const dd = String(dt.getDate()).padStart(2, '0');
@@ -2025,7 +2045,9 @@ $('.service, .rate_type, .from_datetime, .to_datetime, .price, .vat, .duration')
 .on('input change', function () {
     const $el = $(this);
     if ($el.hasClass('rate_type')) {
-        $('.from_datetime').val('');
+        if (!$.trim($('.from_datetime').val() || '')) {
+            $('.from_datetime').val(getBahrainNowDDMMYYYYHHmm());
+        }
         $('.to_datetime').val('');
         $('.duration').val('0');
         window.dcLastDurationSource = 'dates';
@@ -2625,6 +2647,9 @@ $(document).on('click', '.booking-banner', function (e) {
 });
 
 $(document).ready(function() {
+    if (!$.trim($('.from_datetime').val() || '')) {
+        $('.from_datetime').val(getBahrainNowDDMMYYYYHHmm());
+    }
     $('#reservationCompanySelect').on('change', function() {
         // Clear all selected vehicles
         selectedVehicles = [];
@@ -2634,7 +2659,7 @@ $(document).ready(function() {
         $('#vehicleContainer').html('<div class="p-3 text-center text-muted">Please select a model to view vehicles.</div>');
         
         // Reset Booking Details (Step 2)
-        $('.from_datetime').val('');
+        $('.from_datetime').val(getBahrainNowDDMMYYYYHHmm());
         $('.to_datetime').val('');
         $('.rate_type').val('0');
         $('.service').val('0');

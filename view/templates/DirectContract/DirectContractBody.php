@@ -234,8 +234,8 @@ $isMultiCompany = count($allowedCompanies) > 1;
           <!-- Row 2: Dates, Duration & Pricing -->
           <div class="row g-3 mb-2 p-2 rounded border" style="background-color: #f8faff; border-color: #dbeafe !important;">
             <div class="col-12 col-md-3">
-              <label class="form-label small mb-1 fw-semibold">From Date <span class="text-danger">*</span></label>
-              <input type="text" class="from_datetime form-control form-control-sm watch-field datetime_col bg-white" placeholder="DD-MM-YYYY HH:mm" maxlength="16">
+              <label class="form-label small mb-1 fw-semibold">From Date <span class="text-danger">*</span> <small class="text-muted fw-normal">(Bahrain)</small></label>
+              <input type="text" class="from_datetime form-control form-control-sm watch-field datetime_col bg-white" value="<?= (new DateTime('now', new DateTimeZone('Asia/Bahrain')))->format('d-m-Y H:i') ?>" placeholder="DD-MM-YYYY HH:mm" maxlength="16">
             </div>
             <div class="col-6 col-md-2">
               <label class="form-label small mb-1 fw-semibold text-primary">Duration <span class="text-danger">*</span></label>

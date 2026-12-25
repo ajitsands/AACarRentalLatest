@@ -864,10 +864,13 @@ $(document).on('change', '.dc-car-images', function(e) {
         data: formData,
         contentType: false,
         processData: false,
-        success: function(res) {
+        success: function(rawRes) {
             $(`#preview_${vid} .dc-loader`).remove();
-            
-            if (res.files && res.files.length > 0) {
+            let res = rawRes;
+            if (typeof rawRes === 'string') {
+                try { res = JSON.parse(rawRes); } catch (e) { res = {}; }
+            }
+            if (res && res.files && res.files.length > 0) {
                 res.files.forEach(filename => {
                     dcUploadedImages[vid].push(filename);
                     
@@ -882,11 +885,15 @@ $(document).on('change', '.dc-car-images', function(e) {
                         </div>
                     `);
                 });
+            } else if (typeof Swal !== 'undefined') {
+                Swal.fire('Upload Failed', (res && res.msg) || 'Could not process the selected image.', 'warning');
             }
         },
-        error: function() {
+        error: function(xhr) {
             $(`#preview_${vid} .dc-loader`).remove();
-            alert('Error uploading images');
+            const errMsg = (xhr && xhr.responseText) ? xhr.responseText.substring(0, 200) : 'Error uploading images';
+            if (typeof Swal !== 'undefined') Swal.fire('Upload Error', errMsg, 'error');
+            else alert('Error uploading images');
         }
     });
     

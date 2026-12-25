@@ -1,14 +1,14 @@
 <?php
-
+ini_set('display_errors', 0);
 header('Content-Type: application/json');
 ini_set('memory_limit', '512M');
-$uploadDir = "uploads/rentvehicleImages/";
+$uploadDir = (defined('ROOT_PATH') ? rtrim(ROOT_PATH, '/\\') . '/' : '') . "uploads/rentvehicleImages/";
 
 if (!is_dir($uploadDir)) {
-    mkdir($uploadDir, 0777, true);
+    @mkdir($uploadDir, 0777, true);
 }
 
-if (!isset($_FILES['car_images'])) {
+if (!isset($_FILES['car_images']) || empty($_FILES['car_images']['tmp_name'])) {
     echo json_encode([
         "status" => false,
         "msg" => "No files received"
@@ -17,34 +17,43 @@ if (!isset($_FILES['car_images'])) {
 }
 
 $uploadedFiles = [];
+$tmpNames = is_array($_FILES['car_images']['tmp_name']) ? $_FILES['car_images']['tmp_name'] : [$_FILES['car_images']['tmp_name']];
+$origNames = is_array($_FILES['car_images']['name']) ? $_FILES['car_images']['name'] : [$_FILES['car_images']['name']];
 
-foreach ($_FILES['car_images']['tmp_name'] as $key => $tmp) {
+foreach ($tmpNames as $key => $tmp) {
+    if (empty($tmp) || !is_uploaded_file($tmp)) continue;
 
-    if (!is_uploaded_file($tmp)) continue;
+    $name = $origNames[$key] ?? 'image.jpg';
+    $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION)) ?: 'jpg';
 
-    $name = $_FILES['car_images']['name'][$key];
-
-    $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
-
-    $newName = time() . '_' . rand(1000,9999) . '.jpg';
+    $newName = time() . '_' . rand(1000, 9999) . '.jpg';
     $target = $uploadDir . $newName;
 
-    // 🔴 SAFE IMAGE HANDLING
-    $imageData = file_get_contents($tmp);
+    $saved = false;
+    if (function_exists('imagecreatefromstring') && function_exists('imagejpeg')) {
+        $imageData = @file_get_contents($tmp);
+        if ($imageData !== false) {
+            $image = @imagecreatefromstring($imageData);
+            if ($image !== false) {
+                $saved = @imagejpeg($image, $target, 70);
+                imagedestroy($image);
+            }
+        }
+    }
 
-    if ($imageData === false) continue;
+    if (!$saved) {
+        $safeExt = preg_replace('/[^a-z0-9]/', '', $ext) ?: 'jpg';
+        $newName = time() . '_' . rand(1000, 9999) . '.' . $safeExt;
+        $target = $uploadDir . $newName;
+        $saved = @move_uploaded_file($tmp, $target);
+    }
 
-    $image = @imagecreatefromstring($imageData);
-
-    if ($image === false) continue;
-
-    imagejpeg($image, $target, 70);
-    imagedestroy($image);
-
-    $uploadedFiles[] = $newName;
+    if ($saved) {
+        $uploadedFiles[] = $newName;
+    }
 }
 
 echo json_encode([
-    "status" => true,
+    "status" => count($uploadedFiles) > 0,
     "files" => $uploadedFiles
 ]);
