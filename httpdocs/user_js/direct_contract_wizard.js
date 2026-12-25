@@ -1232,7 +1232,9 @@ function submitDirectContracts(isRentout, isDraft) {
     const depChequeBank = $.trim($('#dc_dep_cheque_bank').val() || '');
     
     let btn = isDraft ? $('#btn_save_draft_dc_contract') : (isRentout ? $('#btn_save_rentout_dc_contract') : $('#btn_save_dc_contract'));
-    let laddaBtn = Ladda.create(btn[0]);
+    let laddaBtn = (typeof Ladda !== 'undefined' && btn.length && btn[0])
+        ? Ladda.create(btn[0])
+        : { start: function() { btn.prop('disabled', true); }, stop: function() { btn.prop('disabled', false); } };
     laddaBtn.start();
     
     $.ajax({
